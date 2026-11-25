@@ -1,0 +1,184 @@
+import pool from '../config/db.js';
+import { sendSuccess, sendError } from '../utils/responseHandler.js';
+
+// GET /api/courses - Public course catalog with filters & search
+export async function getCourses(req, res, next) {
+  try {
+    const { category, level, search, page = 1, limit = 12 } = req.query;
+    const offset = (Number(page) - 1) * Number(limit);
+
+    let query = `
+      SELECT c.id, c.title, c.slug, c.description, c.thumbnail_url, c.level, c.duration_minutes, c.status,
+             cat.name AS category_name, cat.slug AS category_slug,
+             u.name AS instructor_name, u.avatar_url AS instructor_avatar,
+             (SELECT COUNT(*) FROM enrollments WHERE course_id = c.id) AS student_count
+      FROM courses c
+      JOIN categories cat ON c.category_id = cat.id
+      JOIN users u ON c.instructor_id = u.id
+      WHERE c.status = 'published'
+    `;
+    const params = [];
+
+    if (category) {
+      query += ` AND cat.slug = ?`;
+      params.push(category);
+    }
+
+    if (level) {
+      query += ` AND c.level = ?`;
+      params.push(level);
+    }
+
+    if (search) {
+      query += ` AND (c.title LIKE ? OR c.description LIKE ?)`;
+      params.push(`%${search}%`, `%${search}%`);
+    }
+
+    query += ` ORDER BY c.created_at DESC LIMIT ? OFFSET ?`;
+    params.push(Number(limit), Number(offset));
+
+    const [courses] = await pool.query(query, params);
+
+    // Get total count for pagination
+    const [countRows] = await pool.query(`SELECT COUNT(*) as total FROM courses WHERE status = 'published'`);
+    const total = countRows[0].total;
+
+    return sendSuccess(res, {
+      courses,
+      pagination: {
+        total,
+        page: Number(page),
+        limit: Number(limit),
+        totalPages: Math.ceil(total / Number(limit))
+      }
+    }, 'Course catalog retrieved');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// GET /api/courses/:id - Course syllabus, modules & lessons outline
+export async function getCourseById(req, res, next) {
+  try {
+    const courseId = req.params.id;
+
+    // Fetch course details
+    const [courseRows] = await pool.query(
+      `SELECT c.*, cat.name AS category_name, cat.slug AS category_slug,
+              u.name AS instructor_name, u.avatar_url AS instructor_avatar, u.bio AS instructor_bio
+       FROM courses c
+       JOIN categories cat ON c.category_id = cat.id
+       JOIN users u ON c.instructor_id = u.id
+       WHERE c.id = ?`,
+      [courseId]
+    );
+
+    if (courseRows.length === 0) {
+      return sendError(res, 'Course not found', 404);
+    }
+
+    const course = courseRows[0];
+
+    // Fetch modules and lessons
+    const [modules] = await pool.query(
+      `SELECT id, title, position 
+       FROM course_modules 
+       WHERE course_id = ? 
+       ORDER BY position ASC`,
+      [courseId]
+    );
+
+    for (const mod of modules) {
+      const [lessons] = await pool.query(
+        `SELECT id, title, position, 
+                (SELECT COUNT(*) FROM exercises WHERE lesson_id = lessons.id) AS has_exercise
+         FROM lessons 
+         WHERE module_id = ? 
+         ORDER BY position ASC`,
+        [mod.id]
+      );
+      mod.lessons = lessons;
+    }
+
+    course.modules = modules;
+
+    // Check if user is authenticated and enrolled
+    let isEnrolled = false;
+    let progressPercentage = 0;
+
+    if (req.user) {
+      const [enrollment] = await pool.query(
+        `SELECT id, last_lesson_id FROM enrollments WHERE user_id = ? AND course_id = ?`,
+        [req.user.id, courseId]
+      );
+
+      if (enrollment.length > 0) {
+        isEnrolled = true;
+        course.enrollment = enrollment[0];
+
+        // Dynamic progress calculation
+        const [totalLessons] = await pool.query(
+          `SELECT COUNT(*) as count FROM lessons l JOIN course_modules m ON l.module_id = m.id WHERE m.course_id = ?`,
+          [courseId]
+        );
+        const [completedLessons] = await pool.query(
+          `SELECT COUNT(*) as count FROM lesson_progress lp JOIN lessons l ON lp.lesson_id = l.id JOIN course_modules m ON l.module_id = m.id WHERE lp.user_id = ? AND m.course_id = ?`,
+          [req.user.id, courseId]
+        );
+
+        const total = totalLessons[0].count;
+        const completed = completedLessons[0].count;
+        progressPercentage = total > 0 ? Math.round((completed / total) * 100) : 0;
+      }
+    }
+
+    return sendSuccess(res, {
+      course,
+      isEnrolled,
+      progressPercentage
+    }, 'Course details retrieved');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// POST /api/courses/:id/enroll - Enroll logged in student
+export async function enrollCourse(req, res, next) {
+  try {
+    const courseId = req.params.id;
+    const userId = req.user.id;
+
+    // Check course existence
+    const [courses] = await pool.query(`SELECT id FROM courses WHERE id = ?`, [courseId]);
+    if (courses.length === 0) {
+      return sendError(res, 'Course not found', 404);
+    }
+
+    // Check existing enrollment
+    const [existing] = await pool.query(
+      `SELECT id FROM enrollments WHERE user_id = ? AND course_id = ?`,
+      [userId, courseId]
+    );
+
+    if (existing.length > 0) {
+      return sendSuccess(res, { enrollmentId: existing[0].id }, 'Already enrolled in this course');
+    }
+
+    // Find first lesson to bookmark
+    const [firstLesson] = await pool.query(
+      `SELECT l.id FROM lessons l JOIN course_modules m ON l.module_id = m.id WHERE m.course_id = ? ORDER BY m.position ASC, l.position ASC LIMIT 1`,
+      [courseId]
+    );
+
+    const firstLessonId = firstLesson.length > 0 ? firstLesson[0].id : null;
+
+    const [result] = await pool.query(
+      `INSERT INTO enrollments (user_id, course_id, last_lesson_id) VALUES (?, ?, ?)`,
+      [userId, courseId, firstLessonId]
+    );
+
+    return sendSuccess(res, { enrollmentId: result.insertId, firstLessonId }, 'Successfully enrolled in course', 201);
+  } catch (error) {
+    next(error);
+  }
+}
