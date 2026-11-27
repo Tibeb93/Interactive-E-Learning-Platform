@@ -1,6 +1,10 @@
 import express from 'express';
 import authRoutes from './authRoutes.js';
 import courseRoutes from './courseRoutes.js';
+import lessonRoutes from './lessonRoutes.js';
+import exerciseRoutes from './exerciseRoutes.js';
+import quizRoutes from './quizRoutes.js';
+import certificateRoutes from './certificateRoutes.js';
 
 const router = express.Router();
 
@@ -14,5 +18,9 @@ router.get('/health', (req, res) => {
 
 router.use('/auth', authRoutes);
 router.use('/courses', courseRoutes);
+router.use('/lessons', lessonRoutes);
+router.use('/exercises', exerciseRoutes);
+router.use('/quizzes', quizRoutes);
+router.use('/certificates', certificateRoutes);
 
 export default router;
