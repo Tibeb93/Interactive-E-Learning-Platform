@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
-import { Code, BookOpen, User, LogOut, Menu, X, Shield, Award } from 'lucide-react';
+import { Code, BookOpen, User, LogOut, Menu, X, Shield, Award, LayoutDashboard } from 'lucide-react';
 
 export default function Navbar() {
   const { user, isAuthenticated, logout } = useAuth();
@@ -32,6 +32,11 @@ export default function Navbar() {
               <Link to="/courses" className="text-slate-600 hover:text-brand-600 px-3 py-2 rounded-lg text-sm font-medium transition-colors">
                 Courses
               </Link>
+              {isAuthenticated && (
+                <Link to="/dashboard" className="text-slate-600 hover:text-brand-600 px-3 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-1.5">
+                  <LayoutDashboard className="h-4 w-4" /> My Dashboard
+                </Link>
+              )}
               <Link to="/courses?category=html" className="text-slate-600 hover:text-brand-600 px-3 py-2 rounded-lg text-sm font-medium transition-colors">
                 HTML5
               </Link>
@@ -110,6 +115,15 @@ export default function Navbar() {
       {/* Mobile Drawer */}
       {isMenuOpen && (
         <div className="md:hidden border-t border-slate-200 bg-white px-4 pt-2 pb-4 space-y-1">
+          {isAuthenticated && (
+            <Link
+              to="/dashboard"
+              onClick={() => setIsMenuOpen(false)}
+              className="block px-3 py-2 rounded-md text-base font-semibold text-brand-600 hover:bg-brand-50"
+            >
+              My Dashboard
+            </Link>
+          )}
           <Link
             to="/courses"
             onClick={() => setIsMenuOpen(false)}

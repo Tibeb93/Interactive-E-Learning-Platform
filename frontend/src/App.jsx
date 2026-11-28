@@ -10,6 +10,8 @@ import RegisterPage from './pages/auth/RegisterPage';
 import LessonWorkspacePage from './pages/student/LessonWorkspacePage';
 import QuizTakingPage from './pages/student/QuizTakingPage';
 import CertificateVerifyPage from './pages/public/CertificateVerifyPage';
+import StudentDashboard from './pages/student/StudentDashboard';
+import ProtectedRoute from './components/routing/ProtectedRoute';
 
 export default function App() {
   return (
@@ -20,9 +22,18 @@ export default function App() {
           <Route path="/" element={<HomePage />} />
           <Route path="/courses" element={<CourseCatalogPage />} />
           <Route path="/courses/:id" element={<CourseDetailsPage />} />
-          <Route path="/courses/:id/quiz" element={<QuizTakingPage />} />
+          <Route path="/courses/:id/quiz" element={
+            <ProtectedRoute>
+              <QuizTakingPage />
+            </ProtectedRoute>
+          } />
           <Route path="/lessons/:id" element={<LessonWorkspacePage />} />
           <Route path="/verify/:code" element={<CertificateVerifyPage />} />
+          <Route path="/dashboard" element={
+            <ProtectedRoute>
+              <StudentDashboard />
+            </ProtectedRoute>
+          } />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { BookOpen, CheckCircle, Clock, Award, ChevronDown, ChevronUp, Play } from 'lucide-react';
+import { BookOpen, CheckCircle, Clock, Award, ChevronDown, ChevronUp, Play, HelpCircle } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import api from '../../services/api';
 
@@ -78,7 +78,7 @@ export default function CourseDetailsPage() {
         <div className="lg:col-span-2 flex flex-col justify-between">
           <div>
             <div className="flex items-center gap-2 mb-3">
-              <span className="px-3 py-1 bg-brand-50 text-brand-700 text-xs font-semibold rounded-full uppercase tracking-wider">
+              <span className="px-3 py-1 bg-slate-100 text-slate-700 text-xs font-semibold rounded-full uppercase tracking-wider">
                 {course.category_name}
               </span>
               <span className="text-xs text-slate-400 capitalize">{course.level} Level</span>
@@ -127,7 +127,7 @@ export default function CourseDetailsPage() {
 
           {isEnrolled ? (
             <Link
-              to={course.enrollment?.last_lesson_id ? `/lessons/${course.enrollment.last_lesson_id}` : `/courses`}
+              to={course.enrollment?.last_lesson_id ? `/lessons/${course.enrollment.last_lesson_id}` : `/courses/${id}`}
               className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-center shadow-sm flex items-center justify-center gap-2"
             >
               <Play className="h-4 w-4" /> Resume Learning
@@ -145,7 +145,7 @@ export default function CourseDetailsPage() {
       </div>
 
       {/* Curriculum Syllabus Tree */}
-      <div className="bg-white rounded-3xl border border-slate-200 p-6 lg:p-8 shadow-sm">
+      <div className="bg-white rounded-3xl border border-slate-200 p-6 lg:p-8 shadow-sm mb-8">
         <h2 className="text-2xl font-bold text-slate-900 mb-6 flex items-center gap-2">
           <BookOpen className="h-6 w-6 text-brand-600" /> Curriculum Syllabus
         </h2>
@@ -166,7 +166,7 @@ export default function CourseDetailsPage() {
                       <span className="text-xs font-semibold text-slate-400 w-5">{lIdx + 1}.</span>
                       <span className="text-sm font-medium text-slate-800">{lesson.title}</span>
                       {lesson.has_exercise > 0 && (
-                        <span className="px-2 py-0.5 bg-amber-50 text-amber-700 text-[10px] font-bold rounded-md">
+                        <span className="px-2 py-0.5 bg-slate-100 text-slate-700 text-[10px] font-bold rounded-md">
                           Exercise
                         </span>
                       )}
@@ -186,6 +186,24 @@ export default function CourseDetailsPage() {
             </div>
           ))}
         </div>
+      </div>
+
+      {/* Certification Assessment Gateway */}
+      <div className="bg-slate-900 text-white rounded-3xl p-6 lg:p-8 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-6">
+        <div>
+          <span className="text-xs uppercase tracking-wider font-bold text-amber-400">Final Step</span>
+          <h2 className="text-2xl font-bold mt-1">Course Certification Assessment</h2>
+          <p className="text-slate-400 text-sm mt-1 max-w-xl">
+            Pass the timed 15-minute exam with an 80% score or higher to unlock your cryptographically verifiable PDF certificate with an embedded verification QR code.
+          </p>
+        </div>
+
+        <Link
+          to={`/courses/${id}/quiz`}
+          className="inline-flex items-center gap-2 px-6 py-3 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl text-sm shadow-sm transition-all shrink-0"
+        >
+          <HelpCircle className="h-4 w-4" /> Start Assessment
+        </Link>
       </div>
     </div>
   );

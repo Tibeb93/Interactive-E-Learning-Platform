@@ -47,7 +47,7 @@ export async function claimCertificate(req, res, next) {
 
     // 2. Gate: Verify quiz passed
     const [quizAttempts] = await pool.query(
-      `SELECT id, score, passed FROM quiz_attempts qa JOIN quizzes q ON qa.quiz_id = q.id WHERE q.course_id = ? AND qa.user_id = ? AND qa.passed = TRUE`,
+      `SELECT qa.id, qa.score, qa.passed FROM quiz_attempts qa JOIN quizzes q ON qa.quiz_id = q.id WHERE q.course_id = ? AND qa.user_id = ? AND qa.passed = TRUE`,
       [courseId, userId]
     );
 
