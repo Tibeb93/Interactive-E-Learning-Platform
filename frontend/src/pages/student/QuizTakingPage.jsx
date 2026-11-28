@@ -2,11 +2,13 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { Clock, CheckCircle2, XCircle, Award, ArrowRight, ArrowLeft } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { useToast } from '../../context/ToastContext';
 import api from '../../services/api';
 
 export default function QuizTakingPage() {
   const { id } = useParams(); // courseId
   const navigate = useNavigate();
+  const { toast } = useToast();
 
   const [quiz, setQuiz] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -75,11 +77,12 @@ export default function QuizTakingPage() {
     try {
       const res = await api.post(`/certificates/courses/${id}`);
       if (res.data.success) {
+        toast.success('Certificate unlocked and verified!');
         const code = res.data.data.certificateCode || res.data.data.certificate.certificate_code;
         navigate(`/verify/${code}`);
       }
     } catch (err) {
-      alert(err.response?.data?.error || 'Failed to claim certificate');
+      toast.error(err.response?.data?.error || 'Failed to claim certificate');
     }
   };
 

@@ -15,12 +15,14 @@ import {
   CheckCircle2
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../context/ToastContext';
 import api from '../../services/api';
 
 export default function CourseDetailsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user, isAuthenticated } = useAuth();
+  const { toast } = useToast();
   const [course, setCourse] = useState(null);
   const [isEnrolled, setIsEnrolled] = useState(false);
   const [progressPercentage, setProgressPercentage] = useState(0);
@@ -92,12 +94,13 @@ export default function CourseDetailsPage() {
       const res = await api.post(`/courses/${id}/enroll`);
       if (res.data.success) {
         setIsEnrolled(true);
+        toast.success(`Successfully enrolled in ${course.title}!`);
         if (res.data.data.firstLessonId) {
           navigate(`/lessons/${res.data.data.firstLessonId}`);
         }
       }
     } catch (err) {
-      console.error(err);
+      toast.error(err.response?.data?.error || 'Failed to enroll in course');
     } finally {
       setEnrolling(false);
     }

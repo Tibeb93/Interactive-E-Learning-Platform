@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Users, BookOpen, Award, CheckCircle, Shield, ExternalLink, RefreshCw, UserCheck } from 'lucide-react';
+import { useToast } from '../../context/ToastContext';
 import api from '../../services/api';
 
 export default function AdminDashboard() {
+  const { toast } = useToast();
   const [stats, setStats] = useState(null);
   const [users, setUsers] = useState([]);
   const [certificates, setCertificates] = useState([]);
@@ -25,6 +27,7 @@ export default function AdminDashboard() {
       if (certsRes.data.success) setCertificates(certsRes.data.data.certificates);
     } catch (err) {
       console.error('Failed to load admin data', err);
+      toast.error('Failed to load administrative analytics');
     } finally {
       setLoading(false);
     }
@@ -42,9 +45,10 @@ export default function AdminDashboard() {
         setUsers((prev) =>
           prev.map((u) => (u.id === userId ? { ...u, role: newRole } : u))
         );
+        toast.success(`User role successfully changed to ${newRole}`);
       }
     } catch (err) {
-      alert(err.response?.data?.error || 'Failed to update user role');
+      toast.error(err.response?.data?.error || 'Failed to update user role');
     } finally {
       setUpdatingUser(null);
     }

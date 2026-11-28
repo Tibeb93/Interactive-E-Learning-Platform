@@ -1,21 +1,37 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { Play, RotateCcw, Send, CheckCircle2, BookOpen, ChevronRight, Terminal, Check, ArrowRight, ArrowLeft } from 'lucide-react';
+import {
+  Play,
+  RotateCcw,
+  Send,
+  CheckCircle2,
+  BookOpen,
+  ChevronRight,
+  Terminal,
+  Check,
+  ArrowRight,
+  ArrowLeft,
+  Sun,
+  Moon
+} from 'lucide-react';
 import MonacoCodeEditor from '../../components/editor/MonacoCodeEditor';
 import SandboxedIframe from '../../components/editor/SandboxedIframe';
 import ConsoleDrawer from '../../components/editor/ConsoleDrawer';
 import TestResultsDrawer from '../../components/editor/TestResultsDrawer';
+import { useToast } from '../../context/ToastContext';
 import api from '../../services/api';
 
 export default function LessonWorkspacePage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { toast } = useToast();
 
   const [lesson, setLesson] = useState(null);
   const [loading, setLoading] = useState(true);
 
   // Active Code Tab (html, css, js)
   const [activeTab, setActiveTab] = useState('html');
+  const [editorTheme, setEditorTheme] = useState('vs-dark'); // 'vs-dark' | 'light'
 
   // Working Code State
   const [code, setCode] = useState({ html: '', css: '', js: '' });
@@ -98,10 +114,14 @@ export default function LessonWorkspacePage() {
         setTestResults(res.data.data);
         if (res.data.data.passed) {
           setLesson((prev) => ({ ...prev, is_completed: true }));
+          toast.success('Awesome work! All automated exercise checks passed!');
+        } else {
+          toast.error('Some tests did not pass. Check the feedback panel below.');
         }
       }
     } catch (err) {
       console.error(err);
+      toast.error(err.response?.data?.error || 'Exercise submission failed.');
       setTestResults({
         passed: false,
         feedback: [err.response?.data?.error || 'Exercise submission failed.']
@@ -117,9 +137,11 @@ export default function LessonWorkspacePage() {
       const res = await api.post(`/lessons/${id}/complete`);
       if (res.data.success) {
         setLesson((prev) => ({ ...prev, is_completed: true }));
+        toast.success('Lesson marked complete! Your progress has been updated.');
       }
     } catch (err) {
       console.error(err);
+      toast.error('Failed to mark lesson complete.');
     } finally {
       setCompleting(false);
     }
@@ -235,6 +257,19 @@ export default function LessonWorkspacePage() {
 
             {/* Control Buttons */}
             <div className="flex items-center gap-2">
+              {/* Editor Theme Switcher */}
+              <button
+                onClick={() => setEditorTheme((prev) => (prev === 'vs-dark' ? 'light' : 'vs-dark'))}
+                className="p-1.5 text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-lg transition-colors"
+                title={`Switch to ${editorTheme === 'vs-dark' ? 'Light' : 'Dark'} Editor Theme`}
+              >
+                {editorTheme === 'vs-dark' ? (
+                  <Sun className="h-3.5 w-3.5 text-amber-400" />
+                ) : (
+                  <Moon className="h-3.5 w-3.5 text-slate-300" />
+                )}
+              </button>
+
               <button
                 onClick={handleRun}
                 className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-lg text-xs shadow transition-all active:scale-95"
@@ -271,6 +306,7 @@ export default function LessonWorkspacePage() {
                 language={activeTab}
                 value={code[activeTab] || ''}
                 onChange={handleCodeChange}
+                theme={editorTheme}
               />
             </div>
 

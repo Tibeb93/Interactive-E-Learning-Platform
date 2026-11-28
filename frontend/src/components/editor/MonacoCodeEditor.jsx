@@ -1,7 +1,7 @@
 import React from 'react';
 import Editor from '@monaco-editor/react';
 
-export default function MonacoCodeEditor({ language, value, onChange }) {
+export default function MonacoCodeEditor({ language, value, onChange, theme = 'vs-dark' }) {
   const getMonacoLanguage = (lang) => {
     switch (lang) {
       case 'html': return 'html';
@@ -13,12 +13,12 @@ export default function MonacoCodeEditor({ language, value, onChange }) {
   };
 
   return (
-    <div className="h-full w-full bg-[#1e1e1e] overflow-hidden">
+    <div className={`h-full w-full overflow-hidden ${theme === 'vs-dark' ? 'bg-[#1e1e1e]' : 'bg-white'}`}>
       <Editor
         height="100%"
         language={getMonacoLanguage(language)}
         value={value}
-        theme="vs-dark"
+        theme={theme}
         onChange={onChange}
         options={{
           minimap: { enabled: false },
