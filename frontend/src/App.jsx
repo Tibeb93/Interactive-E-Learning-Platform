@@ -11,6 +11,7 @@ import LessonWorkspacePage from './pages/student/LessonWorkspacePage';
 import QuizTakingPage from './pages/student/QuizTakingPage';
 import CertificateVerifyPage from './pages/public/CertificateVerifyPage';
 import StudentDashboard from './pages/student/StudentDashboard';
+import AdminDashboard from './pages/admin/AdminDashboard';
 import ProtectedRoute from './components/routing/ProtectedRoute';
 
 export default function App() {
@@ -32,6 +33,11 @@ export default function App() {
           <Route path="/dashboard" element={
             <ProtectedRoute>
               <StudentDashboard />
+            </ProtectedRoute>
+          } />
+          <Route path="/admin" element={
+            <ProtectedRoute allowedRoles={['admin']}>
+              <AdminDashboard />
             </ProtectedRoute>
           } />
           <Route path="/login" element={<LoginPage />} />

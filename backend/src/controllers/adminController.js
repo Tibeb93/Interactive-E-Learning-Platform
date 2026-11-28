@@ -1,0 +1,126 @@
+import pool from '../config/db.js';
+import { sendSuccess, sendError } from '../utils/responseHandler.js';
+
+// GET /api/admin/stats - Platform aggregates
+export async function getAdminStats(req, res, next) {
+  try {
+    const [userCounts] = await pool.query(
+      `SELECT r.name AS role_name, COUNT(u.id) AS count 
+       FROM roles r 
+       LEFT JOIN users u ON r.id = u.role_id 
+       GROUP BY r.id, r.name`
+    );
+
+    const [courseStats] = await pool.query(
+      `SELECT 
+         COUNT(*) AS total_courses,
+         SUM(CASE WHEN status = 'published' THEN 1 ELSE 0 END) AS published_courses,
+         SUM(CASE WHEN status = 'draft' THEN 1 ELSE 0 END) AS draft_courses
+       FROM courses`
+    );
+
+    const [enrollmentStats] = await pool.query(
+      `SELECT COUNT(*) AS total_enrollments FROM enrollments`
+    );
+
+    const [exerciseStats] = await pool.query(
+      `SELECT 
+         COUNT(*) AS total_submissions,
+         SUM(CASE WHEN passed = TRUE THEN 1 ELSE 0 END) AS passed_submissions
+       FROM exercise_submissions`
+    );
+
+    const [certificateStats] = await pool.query(
+      `SELECT COUNT(*) AS total_certificates FROM certificates`
+    );
+
+    const [recentActivity] = await pool.query(
+      `SELECT c.certificate_code, c.issued_at, u.name AS student_name, crs.title AS course_title
+       FROM certificates c
+       JOIN enrollments e ON c.enrollment_id = e.id
+       JOIN users u ON e.user_id = u.id
+       JOIN courses crs ON e.course_id = crs.id
+       ORDER BY c.issued_at DESC LIMIT 5`
+    );
+
+    return sendSuccess(res, {
+      users: userCounts,
+      courses: courseStats[0],
+      enrollments: enrollmentStats[0].total_enrollments,
+      exercises: exerciseStats[0],
+      certificates: certificateStats[0].total_certificates,
+      recentCertificates: recentActivity
+    }, 'Admin statistics retrieved');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// GET /api/admin/users - Directory of all users
+export async function getAdminUsers(req, res, next) {
+  try {
+    const [users] = await pool.query(
+      `SELECT u.id, u.name, u.email, u.avatar_url, u.role_id, r.name AS role, u.created_at,
+              (SELECT COUNT(*) FROM enrollments WHERE user_id = u.id) AS enrollments_count,
+              (SELECT COUNT(*) FROM certificates c JOIN enrollments e ON c.enrollment_id = e.id WHERE e.user_id = u.id) AS certificates_count
+       FROM users u
+       JOIN roles r ON u.role_id = r.id
+       ORDER BY u.created_at DESC`
+    );
+
+    return sendSuccess(res, { users }, 'User directory retrieved');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// PATCH /api/admin/users/:id/role - Role changer
+export async function updateUserRole(req, res, next) {
+  try {
+    const targetUserId = req.params.id;
+    const { role } = req.body; // 'student' | 'instructor' | 'admin'
+
+    if (!role || !['student', 'instructor', 'admin'].includes(role)) {
+      return sendError(res, 'Valid role required: student, instructor, or admin', 400);
+    }
+
+    // Lookup role ID
+    const [roleRows] = await pool.query('SELECT id FROM roles WHERE name = ?', [role]);
+    if (roleRows.length === 0) {
+      return sendError(res, 'Role not recognized', 400);
+    }
+
+    const roleId = roleRows[0].id;
+
+    // Prevent demoting your own account if you are an admin
+    if (Number(targetUserId) === req.user.id && role !== 'admin') {
+      return sendError(res, 'You cannot demote your own administrator account', 400);
+    }
+
+    await pool.query('UPDATE users SET role_id = ? WHERE id = ?', [roleId, targetUserId]);
+
+    return sendSuccess(res, { userId: targetUserId, newRole: role }, `User role updated to ${role}`);
+  } catch (error) {
+    next(error);
+  }
+}
+
+// GET /api/admin/certificates - Full audit log of all credentials
+export async function getAdminCertificates(req, res, next) {
+  try {
+    const [certificates] = await pool.query(
+      `SELECT c.id, c.certificate_code, c.issued_at, 
+              u.name AS student_name, u.email AS student_email,
+              crs.title AS course_title, crs.level
+       FROM certificates c
+       JOIN enrollments e ON c.enrollment_id = e.id
+       JOIN users u ON e.user_id = u.id
+       JOIN courses crs ON e.course_id = crs.id
+       ORDER BY c.issued_at DESC`
+    );
+
+    return sendSuccess(res, { certificates }, 'Certificate registry retrieved');
+  } catch (error) {
+    next(error);
+  }
+}
