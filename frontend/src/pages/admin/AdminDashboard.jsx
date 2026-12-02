@@ -9,22 +9,26 @@ export default function AdminDashboard() {
   const [stats, setStats] = useState(null);
   const [users, setUsers] = useState([]);
   const [certificates, setCertificates] = useState([]);
+  const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState('users'); // 'users' | 'certificates'
+  const [activeTab, setActiveTab] = useState('users'); // 'users' | 'courses' | 'certificates'
   const [updatingUser, setUpdatingUser] = useState(null);
+  const [updatingCourse, setUpdatingCourse] = useState(null);
 
   const fetchAdminData = async () => {
     setLoading(true);
     try {
-      const [statsRes, usersRes, certsRes] = await Promise.all([
+      const [statsRes, usersRes, certsRes, coursesRes] = await Promise.all([
         api.get('/admin/stats'),
         api.get('/admin/users'),
-        api.get('/admin/certificates')
+        api.get('/admin/certificates'),
+        api.get('/admin/courses')
       ]);
 
       if (statsRes.data.success) setStats(statsRes.data.data);
       if (usersRes.data.success) setUsers(usersRes.data.data.users);
       if (certsRes.data.success) setCertificates(certsRes.data.data.certificates);
+      if (coursesRes.data.success) setCourses(coursesRes.data.data.courses);
     } catch (err) {
       console.error('Failed to load admin data', err);
       toast.error('Failed to load administrative analytics');
@@ -51,6 +55,23 @@ export default function AdminDashboard() {
       toast.error(err.response?.data?.error || 'Failed to update user role');
     } finally {
       setUpdatingUser(null);
+    }
+  };
+
+  const handleCourseStatusChange = async (courseId, nextStatus) => {
+    setUpdatingCourse(courseId);
+    try {
+      const res = await api.patch(`/admin/courses/${courseId}/status`, { status: nextStatus });
+      if (res.data.success) {
+        setCourses((prev) =>
+          prev.map((c) => (c.id === courseId ? { ...c, status: nextStatus } : c))
+        );
+        toast.success(`Course status updated to ${nextStatus}`);
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to update course status');
+    } finally {
+      setUpdatingCourse(null);
     }
   };
 
@@ -132,7 +153,7 @@ export default function AdminDashboard() {
       </div>
 
       {/* Tab Switcher */}
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2">
         <button
           onClick={() => setActiveTab('users')}
           className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors flex items-center gap-2 ${
@@ -142,6 +163,17 @@ export default function AdminDashboard() {
           }`}
         >
           <UserCheck className="h-4 w-4" /> User Directory & Roles ({users.length})
+        </button>
+
+        <button
+          onClick={() => setActiveTab('courses')}
+          className={`px-4 py-2 rounded-xl text-sm font-semibold transition-colors flex items-center gap-2 ${
+            activeTab === 'courses'
+              ? 'bg-purple-600 text-white shadow-sm'
+              : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <BookOpen className="h-4 w-4" /> Course Moderation ({courses.length})
         </button>
 
         <button
@@ -225,7 +257,73 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      {/* Tab 2: Certificate Audit Registry */}
+      {/* Tab 2: Course Moderation */}
+      {activeTab === 'courses' && (
+        <div className="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
+          <div className="p-6 border-b border-slate-100">
+            <h2 className="text-lg font-bold text-slate-900">Course Catalog Moderation</h2>
+            <p className="text-xs text-slate-500 mt-0.5">Publish reviewed courses to the public catalog or revert them to draft.</p>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs text-slate-600">
+              <thead className="bg-slate-50 text-slate-700 border-b border-slate-200 font-semibold">
+                <tr>
+                  <th className="py-3 px-6">Course Title</th>
+                  <th className="py-3 px-6">Category</th>
+                  <th className="py-3 px-6">Instructor</th>
+                  <th className="py-3 px-6">Lessons / Enrolled</th>
+                  <th className="py-3 px-6">Status</th>
+                  <th className="py-3 px-6">Moderation</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {courses.map((c) => (
+                  <tr key={c.id} className="hover:bg-slate-50/60 transition-colors">
+                    <td className="py-4 px-6 font-semibold text-slate-900">
+                      <Link to={`/courses/${c.id}`} className="hover:text-purple-700">
+                        {c.title}
+                      </Link>
+                    </td>
+                    <td className="py-4 px-6">{c.category_name}</td>
+                    <td className="py-4 px-6">{c.instructor_name}</td>
+                    <td className="py-4 px-6">{c.lesson_count} lessons · {c.student_count} students</td>
+                    <td className="py-4 px-6">
+                      <span
+                        className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                          c.status === 'published'
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : 'bg-amber-50 text-amber-700 border border-amber-200'
+                        }`}
+                      >
+                        {c.status}
+                      </span>
+                    </td>
+                    <td className="py-4 px-6">
+                      <button
+                        type="button"
+                        disabled={updatingCourse === c.id}
+                        onClick={() =>
+                          handleCourseStatusChange(c.id, c.status === 'published' ? 'draft' : 'published')
+                        }
+                        className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                          c.status === 'published'
+                            ? 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                        }`}
+                      >
+                        {c.status === 'published' ? 'Set Draft' : 'Publish Live'}
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Tab 3: Certificate Audit Registry */}
       {activeTab === 'certificates' && (
         <div className="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm">
           <div className="p-6 border-b border-slate-100">

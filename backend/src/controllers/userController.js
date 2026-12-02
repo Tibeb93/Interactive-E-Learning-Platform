@@ -1,5 +1,6 @@
 import pool from '../config/db.js';
-import { sendSuccess, sendError } from '../utils/responseHandler.js';
+import { sendSuccess } from '../utils/responseHandler.js';
+import { calculateCourseProgress } from '../services/progressService.js';
 
 // GET /api/users/dashboard - Student learning aggregator
 export async function getStudentDashboard(req, res, next) {
@@ -26,69 +27,16 @@ export async function getStudentDashboard(req, res, next) {
     const coursesData = [];
 
     for (const item of enrollments) {
-      // Dynamic Progress Calculation:
-      // Lessons total vs completed
-      const [totLessons] = await pool.query(
-        `SELECT COUNT(*) as count FROM lessons l JOIN course_modules m ON l.module_id = m.id WHERE m.course_id = ?`,
-        [item.course_id]
-      );
-      const [compLessons] = await pool.query(
-        `SELECT COUNT(*) as count FROM lesson_progress lp JOIN lessons l ON lp.lesson_id = l.id JOIN course_modules m ON l.module_id = m.id WHERE lp.user_id = ? AND m.course_id = ?`,
-        [userId, item.course_id]
-      );
+      const progress = await calculateCourseProgress(userId, item.course_id);
 
-      // Exercises total vs completed
-      const [totExercises] = await pool.query(
-        `SELECT COUNT(*) as count FROM exercises e JOIN lessons l ON e.lesson_id = l.id JOIN course_modules m ON l.module_id = m.id WHERE m.course_id = ?`,
-        [item.course_id]
-      );
-      const [compExercises] = await pool.query(
-        `SELECT COUNT(DISTINCT e.id) as count 
-         FROM exercise_submissions es 
-         JOIN exercises e ON es.exercise_id = e.id 
-         JOIN lessons l ON e.lesson_id = l.id 
-         JOIN course_modules m ON l.module_id = m.id 
-         WHERE es.user_id = ? AND m.course_id = ? AND es.passed = TRUE`,
-        [userId, item.course_id]
-      );
-
-      // Quiz attempt status
-      const [quizAttempts] = await pool.query(
-        `SELECT qa.score, qa.passed, qa.finished_at 
-         FROM quiz_attempts qa 
-         JOIN quizzes q ON qa.quiz_id = q.id 
-         WHERE q.course_id = ? AND qa.user_id = ? 
-         ORDER BY qa.score DESC LIMIT 1`,
-        [item.course_id, userId]
-      );
-
-      // Certificate minted status
       const [certRows] = await pool.query(
         `SELECT certificate_code, issued_at FROM certificates WHERE enrollment_id = ?`,
         [item.enrollment_id]
       );
 
-      const totalL = totLessons[0].count;
-      const doneL = compLessons[0].count;
-      const lessonRatio = totalL > 0 ? (doneL / totalL) : 0;
-
-      const totalE = totExercises[0].count;
-      const doneE = compExercises[0].count;
-      const exerciseRatio = totalE > 0 ? (doneE / totalE) : 1; // if 0 exercises, grant full exercise weight
-
-      const quizPassed = quizAttempts.length > 0 && quizAttempts[0].passed ? 1 : 0;
-
-      // Formula: 60% lessons + 20% exercises + 20% quiz
-      const progressPercent = Math.min(100, Math.round((lessonRatio * 0.6 + exerciseRatio * 0.2 + quizPassed * 0.2) * 100));
-
       coursesData.push({
         ...item,
-        progressPercent,
-        totalLessons: totalL,
-        completedLessons: doneL,
-        totalExercises: totalE,
-        completedExercises: doneE,
-        quizAttempt: quizAttempts.length > 0 ? quizAttempts[0] : null,
+        ...progress,
         certificate: certRows.length > 0 ? certRows[0] : null
       });
     }

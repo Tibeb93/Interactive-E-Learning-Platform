@@ -12,12 +12,17 @@ import {
   ArrowRight,
   ArrowLeft,
   Sun,
-  Moon
+  Moon,
+  PanelLeft,
+  X,
+  Code2,
+  HelpCircle
 } from 'lucide-react';
 import MonacoCodeEditor from '../../components/editor/MonacoCodeEditor';
 import SandboxedIframe from '../../components/editor/SandboxedIframe';
 import ConsoleDrawer from '../../components/editor/ConsoleDrawer';
 import TestResultsDrawer from '../../components/editor/TestResultsDrawer';
+import MarkdownRenderer from '../../components/common/MarkdownRenderer';
 import { useToast } from '../../context/ToastContext';
 import api from '../../services/api';
 
@@ -28,6 +33,7 @@ export default function LessonWorkspacePage() {
 
   const [lesson, setLesson] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [showSidebar, setShowSidebar] = useState(false);
 
   // Active Code Tab (html, css, js)
   const [activeTab, setActiveTab] = useState('html');
@@ -72,6 +78,15 @@ export default function LessonWorkspacePage() {
 
           setCode(initialCode);
           setRenderedCode(initialCode);
+
+          // Automatically focus relevant code tab for CSS/JS challenges
+          if (l.exercise?.check_type === 'css_rule') {
+            setActiveTab('css');
+          } else if (l.exercise?.check_type === 'js_test') {
+            setActiveTab('js');
+          } else {
+            setActiveTab('html');
+          }
         }
       } catch (err) {
         console.error('Failed to load lesson', err);
@@ -109,11 +124,23 @@ export default function LessonWorkspacePage() {
     setTestResults(null);
 
     try {
-      const res = await api.post(`/exercises/${lesson.exercise.id}/submit`, { code });
+      const res = await api.post(`/exercises/${lesson.exercise.id}/submit`, {
+        code,
+        logs: logs.map((entry) => entry.text)
+      });
       if (res.data.success) {
         setTestResults(res.data.data);
         if (res.data.data.passed) {
-          setLesson((prev) => ({ ...prev, is_completed: true }));
+          setLesson((prev) => ({
+            ...prev,
+            is_completed: true,
+            curriculum: prev.curriculum?.map((mod) => ({
+              ...mod,
+              lessons: mod.lessons?.map((item) =>
+                item.id === Number(id) ? { ...item, is_completed: 1 } : item
+              )
+            }))
+          }));
           toast.success('Awesome work! All automated exercise checks passed!');
         } else {
           toast.error('Some tests did not pass. Check the feedback panel below.');
@@ -136,7 +163,16 @@ export default function LessonWorkspacePage() {
     try {
       const res = await api.post(`/lessons/${id}/complete`);
       if (res.data.success) {
-        setLesson((prev) => ({ ...prev, is_completed: true }));
+        setLesson((prev) => ({
+          ...prev,
+          is_completed: true,
+          curriculum: prev.curriculum?.map((mod) => ({
+            ...mod,
+            lessons: mod.lessons?.map((item) =>
+              item.id === Number(id) ? { ...item, is_completed: 1 } : item
+            )
+          }))
+        }));
         toast.success('Lesson marked complete! Your progress has been updated.');
       }
     } catch (err) {
@@ -173,10 +209,23 @@ export default function LessonWorkspacePage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col h-[calc(100vh-4rem)] overflow-hidden bg-slate-100">
+    <div className="flex-1 flex flex-col h-[calc(100vh-4rem)] overflow-hidden bg-slate-100 relative">
       {/* Top Workspace Header */}
       <div className="h-12 bg-white border-b border-slate-200 px-4 flex items-center justify-between shrink-0 shadow-sm z-10">
-        <div className="flex items-center gap-2 overflow-hidden">
+        <div className="flex items-center gap-2.5 overflow-hidden">
+          <button
+            onClick={() => setShowSidebar((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors shrink-0 ${
+              showSidebar
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+            }`}
+            title="Toggle Course Syllabus Sidebar"
+          >
+            <PanelLeft className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Syllabus</span>
+          </button>
+
           <Link to={`/courses/${lesson.course_id}`} className="text-xs font-semibold text-slate-500 hover:text-brand-600 truncate">
             {lesson.course_title}
           </Link>
@@ -184,7 +233,7 @@ export default function LessonWorkspacePage() {
           <span className="text-xs font-semibold text-slate-800 truncate">{lesson.title}</span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {lesson.is_completed ? (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-semibold border border-emerald-200">
               <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> Completed
@@ -201,9 +250,76 @@ export default function LessonWorkspacePage() {
         </div>
       </div>
 
+      {/* Collapsible Syllabus Drawer */}
+      {showSidebar && (
+        <div className="absolute top-12 left-0 bottom-0 w-72 bg-white border-r border-slate-200 shadow-2xl z-30 flex flex-col">
+          <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-600 flex items-center gap-1.5">
+              <BookOpen className="h-3.5 w-3.5 text-brand-600" /> Course Modules
+            </span>
+            <button
+              onClick={() => setShowSidebar(false)}
+              className="p-1 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-200/60"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-3 space-y-4">
+            {lesson.curriculum?.map((mod, mIdx) => (
+              <div key={mod.id}>
+                <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider px-2 mb-1.5">
+                  {mIdx + 1}. {mod.title.replace(/^Module \d+:\s*/i, '')}
+                </div>
+                <div className="space-y-1">
+                  {mod.lessons?.map((item) => {
+                    const isCurrent = item.id === Number(id);
+                    const done = Number(item.is_completed) > 0;
+                    return (
+                      <Link
+                        key={item.id}
+                        to={`/lessons/${item.id}`}
+                        onClick={() => setShowSidebar(false)}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-xs transition-colors ${
+                          isCurrent
+                            ? 'bg-brand-50 text-brand-700 font-bold border border-brand-200'
+                            : 'text-slate-700 hover:bg-slate-100 font-medium'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          {done ? (
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0" />
+                          ) : item.has_exercise > 0 ? (
+                            <Code2 className="h-3.5 w-3.5 text-amber-500 shrink-0" />
+                          ) : (
+                            <BookOpen className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                          )}
+                          <span className="truncate">{item.title}</span>
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+
+            {lesson.hasQuiz && (
+              <div className="pt-3 border-t border-slate-100">
+                <Link
+                  to={`/courses/${lesson.course_id}/quiz`}
+                  className="flex items-center justify-center gap-1.5 w-full py-2 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
+                >
+                  <HelpCircle className="h-3.5 w-3.5 text-amber-400" /> Take Certification Quiz
+                </Link>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Main Split Grid */}
       <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
-        {/* Left Panel: Syllabus & Lesson Reader */}
+        {/* Left Panel: Lesson Reader & Navigation */}
         <div className="w-full lg:w-5/12 bg-white border-r border-slate-200 flex flex-col h-full overflow-hidden">
           <div className="flex-1 overflow-y-auto p-6 space-y-6">
             <div>
@@ -211,21 +327,66 @@ export default function LessonWorkspacePage() {
               <h1 className="text-2xl font-extrabold text-slate-900 mt-1">{lesson.title}</h1>
             </div>
 
-            {/* Markdown / Lesson Text Content */}
-            <div className="prose prose-slate max-w-none text-sm leading-relaxed whitespace-pre-wrap font-sans">
-              {lesson.content}
-            </div>
+            {/* Formatted Markdown Lesson Content */}
+            <MarkdownRenderer content={lesson.content} />
 
             {/* Exercise Instructions Card if applicable */}
             {lesson.exercise && (
               <div className="bg-amber-50/70 border border-amber-200 rounded-2xl p-4 mt-6">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
-                  Coding Challenge
-                </span>
-                <div className="mt-2 text-xs text-amber-900 leading-relaxed whitespace-pre-wrap">
-                  {lesson.exercise.instructions}
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-100 px-2 py-0.5 rounded">
+                    Coding Challenge
+                  </span>
+                  {Number(lesson.exercise.user_passed) > 0 && (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                      <CheckCircle2 className="h-3 w-3" /> Passed
+                    </span>
+                  )}
                 </div>
+                <MarkdownRenderer content={lesson.exercise.instructions} compact />
               </div>
+            )}
+          </div>
+
+          {/* Bottom Prev / Next / Quiz Navigation */}
+          <div className="h-14 border-t border-slate-200 bg-slate-50 px-5 flex items-center justify-between shrink-0">
+            {lesson.prevLessonId ? (
+              <Link
+                to={`/lessons/${lesson.prevLessonId}`}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Previous
+              </Link>
+            ) : (
+              <Link
+                to={`/courses/${lesson.course_id}`}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" /> Syllabus
+              </Link>
+            )}
+
+            {lesson.nextLessonId ? (
+              <Link
+                to={`/lessons/${lesson.nextLessonId}`}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
+              >
+                Next Lesson <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            ) : lesson.hasQuiz ? (
+              <Link
+                to={`/courses/${lesson.course_id}/quiz`}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition-colors"
+              >
+                <HelpCircle className="h-3.5 w-3.5" /> Start Final Quiz
+              </Link>
+            ) : (
+              <Link
+                to="/dashboard"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
+              >
+                Dashboard <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
             )}
           </div>
         </div>

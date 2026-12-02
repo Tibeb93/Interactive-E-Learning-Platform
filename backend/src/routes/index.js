@@ -7,6 +7,7 @@ import quizRoutes from './quizRoutes.js';
 import certificateRoutes from './certificateRoutes.js';
 import userRoutes from './userRoutes.js';
 import adminRoutes from './adminRoutes.js';
+import instructorRoutes from './instructorRoutes.js';
 
 const router = express.Router();
 
@@ -26,5 +27,6 @@ router.use('/quizzes', quizRoutes);
 router.use('/certificates', certificateRoutes);
 router.use('/users', userRoutes);
 router.use('/admin', adminRoutes);
+router.use('/instructor', instructorRoutes);
 
 export default router;

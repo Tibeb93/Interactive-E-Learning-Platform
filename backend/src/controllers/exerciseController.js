@@ -29,7 +29,7 @@ export async function submitExercise(req, res, next) {
   try {
     const exerciseId = req.params.id;
     const userId = req.user.id;
-    const { code } = req.body; // { html, css, js }
+    const { code, logs = [] } = req.body; // { code: { html, css, js }, logs: string[] }
 
     if (!code) {
       return sendError(res, 'Submitted code payload is required', 400);
@@ -49,12 +49,24 @@ export async function submitExercise(req, res, next) {
     }
 
     const exercise = exerciseRows[0];
-    const checkRules = typeof exercise.check_rules === 'string' 
-      ? JSON.parse(exercise.check_rules) 
+
+    // Enforce course enrollment for student accounts
+    if (req.user.role === 'student') {
+      const [enrollmentRows] = await pool.query(
+        `SELECT id FROM enrollments WHERE user_id = ? AND course_id = ?`,
+        [userId, exercise.course_id]
+      );
+      if (enrollmentRows.length === 0) {
+        return sendError(res, 'Please enroll in this course before submitting exercises.', 403);
+      }
+    }
+
+    const checkRules = typeof exercise.check_rules === 'string'
+      ? JSON.parse(exercise.check_rules)
       : exercise.check_rules;
 
     // Run evaluation engine
-    const evaluation = evaluateExercise(exercise.check_type, checkRules, code);
+    const evaluation = evaluateExercise(exercise.check_type, checkRules, code, logs);
 
     // Save attempt record
     await pool.query(

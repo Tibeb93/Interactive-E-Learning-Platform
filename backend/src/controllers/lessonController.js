@@ -23,12 +23,13 @@ export async function getLessonById(req, res, next) {
 
     const lesson = lessonRows[0];
 
-    // Fetch attached exercise if any
+    // Fetch attached exercise if any (also include whether user passed it)
     const [exercises] = await pool.query(
-      `SELECT id, instructions, starter_code, check_type 
+      `SELECT id, instructions, starter_code, check_type,
+              (SELECT COUNT(*) FROM exercise_submissions WHERE exercise_id = exercises.id AND user_id = ? AND passed = TRUE) AS user_passed
        FROM exercises 
        WHERE lesson_id = ?`,
-      [lessonId]
+      [userId || 0, lessonId]
     );
     lesson.exercise = exercises.length > 0 ? exercises[0] : null;
 
@@ -37,6 +38,8 @@ export async function getLessonById(req, res, next) {
       `SELECT id, title, position FROM course_modules WHERE course_id = ? ORDER BY position ASC`,
       [lesson.course_id]
     );
+
+    const flatLessons = [];
 
     for (const mod of modules) {
       const [lessons] = await pool.query(
@@ -49,11 +52,29 @@ export async function getLessonById(req, res, next) {
         [userId || 0, mod.id]
       );
       mod.lessons = lessons;
+      flatLessons.push(...lessons);
     }
 
     lesson.curriculum = modules;
 
-    // Check completion status of current lesson
+    // Compute adjacent lesson IDs for Prev/Next navigation
+    const currentIndex = flatLessons.findIndex((item) => item.id === Number(lessonId));
+    lesson.prevLessonId = currentIndex > 0 ? flatLessons[currentIndex - 1].id : null;
+    lesson.nextLessonId = currentIndex >= 0 && currentIndex < flatLessons.length - 1
+      ? flatLessons[currentIndex + 1].id
+      : null;
+
+    // Check if course has a certification quiz
+    const [quizRows] = await pool.query(
+      `SELECT id, title FROM quizzes WHERE course_id = ? LIMIT 1`,
+      [lesson.course_id]
+    );
+    lesson.hasQuiz = quizRows.length > 0;
+
+    // Check completion and enrollment status
+    lesson.isEnrolled = false;
+    lesson.is_completed = false;
+
     if (userId) {
       const [progress] = await pool.query(
         `SELECT id FROM lesson_progress WHERE user_id = ? AND lesson_id = ?`,
@@ -61,11 +82,17 @@ export async function getLessonById(req, res, next) {
       );
       lesson.is_completed = progress.length > 0;
 
-      // Update enrollment last_lesson_id bookmark
-      await pool.query(
-        `UPDATE enrollments SET last_lesson_id = ? WHERE user_id = ? AND course_id = ?`,
-        [lessonId, userId, lesson.course_id]
+      const [enrollRows] = await pool.query(
+        `SELECT id FROM enrollments WHERE user_id = ? AND course_id = ?`,
+        [userId, lesson.course_id]
       );
+      if (enrollRows.length > 0) {
+        lesson.isEnrolled = true;
+        await pool.query(
+          `UPDATE enrollments SET last_lesson_id = ? WHERE user_id = ? AND course_id = ?`,
+          [lessonId, userId, lesson.course_id]
+        );
+      }
     }
 
     return sendSuccess(res, { lesson }, 'Lesson retrieved');

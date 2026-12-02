@@ -104,8 +104,9 @@ export default function StudentDashboard() {
                       ></div>
                     </div>
 
-                    <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                       <span>Lessons: {item.completedLessons}/{item.totalLessons}</span>
+                      <span>Exercises: {item.completedExercises}/{item.totalExercises}</span>
                       <span>Quiz: {item.quizAttempt ? (item.quizAttempt.passed ? '✅ Passed' : '❌ Failed') : 'Pending'}</span>
                     </div>
                   </div>

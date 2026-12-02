@@ -124,3 +124,47 @@ export async function getAdminCertificates(req, res, next) {
     next(error);
   }
 }
+
+// GET /api/admin/courses - All courses for governance moderation
+export async function getAdminCourses(req, res, next) {
+  try {
+    const [courses] = await pool.query(
+      `SELECT c.id, c.title, c.slug, c.level, c.status, c.created_at,
+              cat.name AS category_name,
+              u.name AS instructor_name,
+              (SELECT COUNT(*) FROM enrollments WHERE course_id = c.id) AS student_count,
+              (SELECT COUNT(*) FROM lessons l JOIN course_modules m ON l.module_id = m.id WHERE m.course_id = c.id) AS lesson_count
+       FROM courses c
+       JOIN categories cat ON c.category_id = cat.id
+       JOIN users u ON c.instructor_id = u.id
+       ORDER BY c.created_at DESC`
+    );
+
+    return sendSuccess(res, { courses }, 'Admin courses directory retrieved');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// PATCH /api/admin/courses/:id/status - Toggle draft / published status
+export async function updateCourseStatus(req, res, next) {
+  try {
+    const courseId = req.params.id;
+    const { status } = req.body;
+
+    if (!status || !['draft', 'published'].includes(status)) {
+      return sendError(res, 'Valid status required: draft or published', 400);
+    }
+
+    const [rows] = await pool.query(`SELECT id FROM courses WHERE id = ?`, [courseId]);
+    if (rows.length === 0) {
+      return sendError(res, 'Course not found', 404);
+    }
+
+    await pool.query(`UPDATE courses SET status = ? WHERE id = ?`, [status, courseId]);
+
+    return sendSuccess(res, { courseId, status }, `Course status updated to ${status}`);
+  } catch (error) {
+    next(error);
+  }
+}

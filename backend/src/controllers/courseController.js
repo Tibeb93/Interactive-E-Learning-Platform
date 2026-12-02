@@ -1,5 +1,6 @@
 import pool from '../config/db.js';
 import { sendSuccess, sendError } from '../utils/responseHandler.js';
+import { calculateCourseProgress } from '../services/progressService.js';
 
 // GET /api/courses - Public course catalog with filters & search
 export async function getCourses(req, res, next) {
@@ -116,19 +117,8 @@ export async function getCourseById(req, res, next) {
         isEnrolled = true;
         course.enrollment = enrollment[0];
 
-        // Dynamic progress calculation
-        const [totalLessons] = await pool.query(
-          `SELECT COUNT(*) as count FROM lessons l JOIN course_modules m ON l.module_id = m.id WHERE m.course_id = ?`,
-          [courseId]
-        );
-        const [completedLessons] = await pool.query(
-          `SELECT COUNT(*) as count FROM lesson_progress lp JOIN lessons l ON lp.lesson_id = l.id JOIN course_modules m ON l.module_id = m.id WHERE lp.user_id = ? AND m.course_id = ?`,
-          [req.user.id, courseId]
-        );
-
-        const total = totalLessons[0].count;
-        const completed = completedLessons[0].count;
-        progressPercentage = total > 0 ? Math.round((completed / total) * 100) : 0;
+        const progress = await calculateCourseProgress(req.user.id, courseId);
+        progressPercentage = progress.progressPercent;
       }
     }
 
@@ -178,6 +168,65 @@ export async function enrollCourse(req, res, next) {
     );
 
     return sendSuccess(res, { enrollmentId: result.insertId, firstLessonId }, 'Successfully enrolled in course', 201);
+  } catch (error) {
+    next(error);
+  }
+}
+
+// GET /api/courses/:id/reviews - Public course ratings & student reviews
+export async function getCourseReviews(req, res, next) {
+  try {
+    const courseId = req.params.id;
+    const [reviews] = await pool.query(
+      `SELECT r.id, r.rating, r.comment, r.created_at, u.id AS user_id, u.name AS user_name, u.avatar_url
+       FROM course_reviews r
+       JOIN users u ON r.user_id = u.id
+       WHERE r.course_id = ?
+       ORDER BY r.created_at DESC`,
+      [courseId]
+    );
+
+    const totalReviews = reviews.length;
+    const averageRating = totalReviews > 0
+      ? Number((reviews.reduce((sum, r) => sum + Number(r.rating), 0) / totalReviews).toFixed(1))
+      : 0;
+
+    return sendSuccess(res, { reviews, totalReviews, averageRating }, 'Course reviews retrieved');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// POST /api/courses/:id/reviews - Submit or update course review (Enrolled students)
+export async function upsertCourseReview(req, res, next) {
+  try {
+    const courseId = req.params.id;
+    const userId = req.user.id;
+    const { rating, comment = '' } = req.body;
+
+    const numericRating = Number(rating);
+    if (!Number.isInteger(numericRating) || numericRating < 1 || numericRating > 5) {
+      return sendError(res, 'Rating must be an integer between 1 and 5', 400);
+    }
+
+    if (req.user.role === 'student') {
+      const [enrolled] = await pool.query(
+        `SELECT id FROM enrollments WHERE user_id = ? AND course_id = ?`,
+        [userId, courseId]
+      );
+      if (enrolled.length === 0) {
+        return sendError(res, 'Please enroll in this course before leaving a review.', 403);
+      }
+    }
+
+    await pool.query(
+      `INSERT INTO course_reviews (course_id, user_id, rating, comment)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE rating = VALUES(rating), comment = VALUES(comment)`,
+      [courseId, userId, numericRating, comment.trim()]
+    );
+
+    return sendSuccess(res, { saved: true }, 'Thank you for your review!', 201);
   } catch (error) {
     next(error);
   }

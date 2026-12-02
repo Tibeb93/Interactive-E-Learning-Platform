@@ -12,7 +12,9 @@ import {
   Code2,
   FileText,
   Layers,
-  CheckCircle2
+  CheckCircle2,
+  Star,
+  MessageSquare
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -30,15 +32,34 @@ export default function CourseDetailsPage() {
   const [enrolling, setEnrolling] = useState(false);
   const [expandedModules, setExpandedModules] = useState({});
 
+  // Course reviews state
+  const [reviews, setReviews] = useState([]);
+  const [averageRating, setAverageRating] = useState(0);
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState('');
+  const [submittingReview, setSubmittingReview] = useState(false);
+
+  const loadReviews = async () => {
+    try {
+      const res = await api.get(`/courses/${id}/reviews`);
+      if (res.data.success) {
+        setReviews(res.data.data.reviews);
+        setAverageRating(res.data.data.averageRating);
+      }
+    } catch (err) {
+      console.error('Failed to load reviews', err);
+    }
+  };
+
   useEffect(() => {
     async function fetchCourseDetails() {
       try {
-        const res = await api.get(`/courses/${id}`);
-        if (res.data.success) {
-          const courseData = res.data.data.course;
+        const [courseRes] = await Promise.all([api.get(`/courses/${id}`), loadReviews()]);
+        if (courseRes.data.success) {
+          const courseData = courseRes.data.data.course;
           setCourse(courseData);
-          setIsEnrolled(res.data.data.isEnrolled);
-          setProgressPercentage(res.data.data.progressPercentage);
+          setIsEnrolled(courseRes.data.data.isEnrolled);
+          setProgressPercentage(courseRes.data.data.progressPercentage);
 
           // By default, expand all modules
           if (courseData.modules) {
@@ -57,6 +78,23 @@ export default function CourseDetailsPage() {
     }
     fetchCourseDetails();
   }, [id]);
+
+  const handleReviewSubmit = async (e) => {
+    e.preventDefault();
+    setSubmittingReview(true);
+    try {
+      const res = await api.post(`/courses/${id}/reviews`, { rating, comment });
+      if (res.data.success) {
+        toast.success('Review saved! Thank you for sharing feedback.');
+        setComment('');
+        await loadReviews();
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to submit review');
+    } finally {
+      setSubmittingReview(false);
+    }
+  };
 
   const toggleModule = (moduleId) => {
     setExpandedModules((prev) => ({
@@ -339,6 +377,102 @@ export default function CourseDetailsPage() {
         >
           <HelpCircle className="h-4 w-4" /> Start Assessment
         </Link>
+      </div>
+
+      {/* Course Reviews & Ratings */}
+      <div className="bg-white rounded-3xl border border-slate-200 p-6 lg:p-8 shadow-sm mt-8 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
+          <div>
+            <h2 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
+              <MessageSquare className="h-6 w-6 text-brand-600" /> Student Reviews
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Verified feedback from learners enrolled in this track.
+            </p>
+          </div>
+
+          <div className="flex items-center gap-2 px-4 py-2 rounded-2xl bg-amber-50 border border-amber-200">
+            <Star className="h-4 w-4 text-amber-500 fill-current" />
+            <span className="text-sm font-extrabold text-slate-900">
+              {reviews.length > 0 ? averageRating : 'New'}
+            </span>
+            <span className="text-xs text-slate-500">({reviews.length} reviews)</span>
+          </div>
+        </div>
+
+        {isAuthenticated && isEnrolled && (
+          <form onSubmit={handleReviewSubmit} className="p-5 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-800">Rate & Review This Course</span>
+              <div className="flex items-center gap-1">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <button
+                    key={star}
+                    type="button"
+                    onClick={() => setRating(star)}
+                    className={`p-1 transition-transform hover:scale-110 ${
+                      star <= rating ? 'text-amber-500' : 'text-slate-300'
+                    }`}
+                  >
+                    <Star className="h-5 w-5 fill-current" />
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <textarea
+              rows={2}
+              value={comment}
+              onChange={(e) => setComment(e.target.value)}
+              placeholder="Share what you learned or how the sandbox exercises helped..."
+              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-brand-500"
+            />
+
+            <div className="flex justify-end">
+              <button
+                type="submit"
+                disabled={submittingReview}
+                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
+              >
+                {submittingReview ? 'Submitting...' : 'Submit Review'}
+              </button>
+            </div>
+          </form>
+        )}
+
+        {reviews.length === 0 ? (
+          <p className="text-xs text-slate-500 text-center py-6">
+            No student reviews yet. Enroll and be the first to leave feedback!
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {reviews.map((rev) => (
+              <div key={rev.id} className="p-4 rounded-2xl border border-slate-200 bg-white space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <div className="h-7 w-7 rounded-full bg-brand-100 text-brand-700 font-bold text-xs flex items-center justify-center">
+                      {rev.user_name?.charAt(0).toUpperCase() || 'U'}
+                    </div>
+                    <div>
+                      <p className="text-xs font-bold text-slate-900">{rev.user_name}</p>
+                      <p className="text-[10px] text-slate-400">
+                        {new Date(rev.created_at).toLocaleDateString()}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-0.5 text-amber-500">
+                    {[...Array(Number(rev.rating))].map((_, idx) => (
+                      <Star key={idx} className="h-3.5 w-3.5 fill-current" />
+                    ))}
+                  </div>
+                </div>
+                {rev.comment && (
+                  <p className="text-xs text-slate-600 leading-relaxed">{rev.comment}</p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -45,7 +45,34 @@ export async function claimCertificate(req, res, next) {
       return sendError(res, `Incomplete curriculum: ${completedLessons[0].count}/${totalLessons[0].count} lessons completed.`, 400);
     }
 
-    // 2. Gate: Verify quiz passed
+    // 2. Gate: Verify all coding exercises passed
+    const [totalExercises] = await pool.query(
+      `SELECT COUNT(*) as count
+       FROM exercises e
+       JOIN lessons l ON e.lesson_id = l.id
+       JOIN course_modules m ON l.module_id = m.id
+       WHERE m.course_id = ?`,
+      [courseId]
+    );
+    const [passedExercises] = await pool.query(
+      `SELECT COUNT(DISTINCT e.id) as count
+       FROM exercise_submissions es
+       JOIN exercises e ON es.exercise_id = e.id
+       JOIN lessons l ON e.lesson_id = l.id
+       JOIN course_modules m ON l.module_id = m.id
+       WHERE es.user_id = ? AND m.course_id = ? AND es.passed = TRUE`,
+      [userId, courseId]
+    );
+
+    if (passedExercises[0].count < totalExercises[0].count) {
+      return sendError(
+        res,
+        `Incomplete coding challenges: ${passedExercises[0].count}/${totalExercises[0].count} exercises passed.`,
+        400
+      );
+    }
+
+    // 3. Gate: Verify quiz passed
     const [quizAttempts] = await pool.query(
       `SELECT qa.id, qa.score, qa.passed FROM quiz_attempts qa JOIN quizzes q ON qa.quiz_id = q.id WHERE q.course_id = ? AND qa.user_id = ? AND qa.passed = TRUE`,
       [courseId, userId]

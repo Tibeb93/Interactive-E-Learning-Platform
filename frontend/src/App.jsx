@@ -7,10 +7,12 @@ import CourseCatalogPage from './pages/public/CourseCatalogPage';
 import CourseDetailsPage from './pages/public/CourseDetailsPage';
 import LoginPage from './pages/auth/LoginPage';
 import RegisterPage from './pages/auth/RegisterPage';
+import ProfilePage from './pages/auth/ProfilePage';
 import LessonWorkspacePage from './pages/student/LessonWorkspacePage';
 import QuizTakingPage from './pages/student/QuizTakingPage';
 import CertificateVerifyPage from './pages/public/CertificateVerifyPage';
 import StudentDashboard from './pages/student/StudentDashboard';
+import InstructorDashboard from './pages/instructor/InstructorDashboard';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import ProtectedRoute from './components/routing/ProtectedRoute';
 
@@ -33,6 +35,16 @@ export default function App() {
           <Route path="/dashboard" element={
             <ProtectedRoute>
               <StudentDashboard />
+            </ProtectedRoute>
+          } />
+          <Route path="/profile" element={
+            <ProtectedRoute>
+              <ProfilePage />
+            </ProtectedRoute>
+          } />
+          <Route path="/instructor" element={
+            <ProtectedRoute allowedRoles={['instructor', 'admin']}>
+              <InstructorDashboard />
             </ProtectedRoute>
           } />
           <Route path="/admin" element={

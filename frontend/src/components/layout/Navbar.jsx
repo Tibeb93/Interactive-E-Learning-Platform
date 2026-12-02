@@ -220,7 +220,15 @@ export default function Navbar() {
           <div className="hidden md:flex items-center gap-3">
             {isAuthenticated ? (
               <div className="flex items-center gap-3">
-                {/* Admin Quick Pill */}
+                {/* Role Quick Pills */}
+                {(user.role === 'instructor' || user.role === 'admin') && (
+                  <Link
+                    to="/instructor"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-colors"
+                  >
+                    <GraduationCap className="h-3.5 w-3.5" /> Instructor Studio
+                  </Link>
+                )}
                 {user.role === 'admin' && (
                   <Link
                     to="/admin"
@@ -272,6 +280,21 @@ export default function Navbar() {
                         >
                           <LayoutDashboard className="h-4 w-4 text-slate-400" /> My Learning Dashboard
                         </Link>
+                        <Link
+                          to="/profile"
+                          className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 rounded-xl transition-colors"
+                        >
+                          <User className="h-4 w-4 text-slate-400" /> Account Profile
+                        </Link>
+
+                        {(user.role === 'instructor' || user.role === 'admin') && (
+                          <Link
+                            to="/instructor"
+                            className="flex items-center gap-2 px-3 py-2 text-xs font-medium text-blue-700 hover:bg-blue-50 rounded-xl transition-colors"
+                          >
+                            <GraduationCap className="h-4 w-4 text-blue-500" /> Instructor Studio
+                          </Link>
+                        )}
 
                         {user.role === 'admin' && (
                           <Link
@@ -381,11 +404,27 @@ export default function Navbar() {
               All Courses Catalog
             </Link>
             {isAuthenticated && (
+              <>
+                <Link
+                  to="/dashboard"
+                  className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-brand-600 hover:bg-brand-50"
+                >
+                  <LayoutDashboard className="h-4 w-4" /> My Dashboard
+                </Link>
+                <Link
+                  to="/profile"
+                  className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  <User className="h-4 w-4" /> Account Profile
+                </Link>
+              </>
+            )}
+            {isAuthenticated && (user.role === 'instructor' || user.role === 'admin') && (
               <Link
-                to="/dashboard"
-                className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-brand-600 hover:bg-brand-50"
+                to="/instructor"
+                className="flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-blue-700 hover:bg-blue-50"
               >
-                <LayoutDashboard className="h-4 w-4" /> My Dashboard
+                <GraduationCap className="h-4 w-4" /> Instructor Studio
               </Link>
             )}
             {isAuthenticated && user.role === 'admin' && (
