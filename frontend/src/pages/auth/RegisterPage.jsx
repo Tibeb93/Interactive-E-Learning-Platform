@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useSettings } from '../../context/SettingsContext';
 import { Lock, Mail, User, AlertCircle, ArrowRight } from 'lucide-react';
 
 export default function RegisterPage() {
   const { register } = useAuth();
+  const { settings } = useSettings();
   const navigate = useNavigate();
 
   const [name, setName] = useState('');
@@ -32,12 +34,31 @@ export default function RegisterPage() {
     }
   };
 
+  if (!settings.enable_registration) {
+    return (
+      <div className="flex-1 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
+        <div className="max-w-md w-full bg-white p-8 rounded-3xl border border-slate-200 shadow-sm text-center">
+          <h2 className="text-2xl font-bold text-slate-900">Registration Closed</h2>
+          <p className="text-sm text-slate-500 mt-2">
+            Public registration is currently disabled by the {settings.site_name || 'platform'} administrator.
+          </p>
+          <Link
+            to="/login"
+            className="mt-6 inline-flex items-center justify-center gap-2 px-5 py-2.5 bg-slate-900 text-white text-xs font-semibold rounded-xl"
+          >
+            Sign In Instead <ArrowRight className="h-4 w-4" />
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex-1 flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md w-full bg-white p-8 rounded-3xl border border-slate-200 shadow-sm">
         <div className="text-center mb-6">
           <h2 className="text-2xl font-bold text-slate-900">Create an Account</h2>
-          <p className="text-sm text-slate-500 mt-1">Join CodeLearn and start interactive browser coding</p>
+          <p className="text-sm text-slate-500 mt-1">Join {settings.site_name || 'CodeLearn'} and start interactive browser coding</p>
         </div>
 
         {error && (

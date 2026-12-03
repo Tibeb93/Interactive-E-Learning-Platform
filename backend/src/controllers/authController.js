@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import pool from '../config/db.js';
 import { sendSuccess, sendError } from '../utils/responseHandler.js';
+import { getSettingValue } from '../controllers/settingsController.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_jwt_key_change_in_production';
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '24h';
@@ -12,6 +13,11 @@ function generateToken(userId, role) {
 
 export async function register(req, res, next) {
   try {
+    const regEnabled = await getSettingValue('enable_registration', 'true');
+    if (regEnabled !== 'true') {
+      return sendError(res, 'Public registration is currently closed by the administrator.', 403);
+    }
+
     const { name, email, password } = req.body;
 
     if (!name || !email || !password) {

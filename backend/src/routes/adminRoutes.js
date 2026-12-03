@@ -5,7 +5,13 @@ import {
   updateUserRole,
   getAdminCertificates,
   getAdminCourses,
-  updateCourseStatus
+  updateCourseStatus,
+  getAdminSettings,
+  updateAdminSettings,
+  getAdminCategories,
+  createAdminCategory,
+  updateAdminCategory,
+  deleteAdminCategory
 } from '../controllers/adminController.js';
 import { authenticateToken } from '../middleware/authMiddleware.js';
 import { requireRole } from '../middleware/roleMiddleware.js';
@@ -22,5 +28,13 @@ router.patch('/users/:id/role', updateUserRole);
 router.get('/certificates', getAdminCertificates);
 router.get('/courses', getAdminCourses);
 router.patch('/courses/:id/status', updateCourseStatus);
+
+router.get('/settings', getAdminSettings);
+router.put('/settings', updateAdminSettings);
+
+router.get('/categories', getAdminCategories);
+router.post('/categories', createAdminCategory);
+router.put('/categories/:id', updateAdminCategory);
+router.delete('/categories/:id', deleteAdminCategory);
 
 export default router;

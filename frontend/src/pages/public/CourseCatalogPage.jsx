@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Search, Filter, BookOpen } from 'lucide-react';
+import { useSettings } from '../../context/SettingsContext';
 import api from '../../services/api';
 
 export default function CourseCatalogPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const { categories } = useSettings();
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -74,24 +76,29 @@ export default function CourseCatalogPage() {
           />
         </div>
 
-        {/* Category Pills */}
+        {/* Dynamic Category Pills from Database */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-2 md:pb-0">
-          {[
-            { label: 'All Categories', value: '' },
-            { label: 'HTML5', value: 'html' },
-            { label: 'CSS3', value: 'css' },
-            { label: 'JavaScript', value: 'javascript' }
-          ].map((cat) => (
+          <button
+            onClick={() => handleCategoryChange('')}
+            className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
+              activeCategory === ''
+                ? 'bg-brand-600 text-white shadow-sm'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            All Categories
+          </button>
+          {categories.map((cat) => (
             <button
-              key={cat.value}
-              onClick={() => handleCategoryChange(cat.value)}
+              key={cat.id}
+              onClick={() => handleCategoryChange(cat.slug)}
               className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
-                activeCategory === cat.value
+                activeCategory === cat.slug
                   ? 'bg-brand-600 text-white shadow-sm'
                   : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
               }`}
             >
-              {cat.label}
+              {cat.name}
             </button>
           ))}
         </div>

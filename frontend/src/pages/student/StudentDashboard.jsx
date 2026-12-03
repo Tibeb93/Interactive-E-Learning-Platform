@@ -2,10 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Play, Award, CheckCircle2, Clock, BookOpen, ExternalLink, HelpCircle, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useSettings } from '../../context/SettingsContext';
 import api from '../../services/api';
 
 export default function StudentDashboard() {
   const { user } = useAuth();
+  const { settings } = useSettings();
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -151,7 +153,7 @@ export default function StudentDashboard() {
 
         {certificates.length === 0 ? (
           <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-slate-500 text-sm">
-            Complete 100% of course lessons, pass all exercises, and score &ge;80% on the final assessment to earn verifiable certificates.
+            Complete 100% of course lessons, pass all coding challenges, and score &ge;{settings.default_quiz_pass_mark || 80}% on the final assessment to earn verifiable certificates.
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

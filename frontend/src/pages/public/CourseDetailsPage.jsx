@@ -17,6 +17,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
 import api from '../../services/api';
 
@@ -24,6 +25,7 @@ export default function CourseDetailsPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user, isAuthenticated } = useAuth();
+  const { settings } = useSettings();
   const { toast } = useToast();
   const [course, setCourse] = useState(null);
   const [isEnrolled, setIsEnrolled] = useState(false);
@@ -367,7 +369,7 @@ export default function CourseDetailsPage() {
           <span className="text-xs uppercase tracking-wider font-bold text-amber-400">Final Step</span>
           <h2 className="text-2xl font-bold mt-1">Course Certification Assessment</h2>
           <p className="text-slate-400 text-sm mt-1 max-w-xl">
-            Pass the timed 15-minute exam with an 80% score or higher to unlock your cryptographically verifiable PDF certificate with an embedded verification QR code.
+            Pass the timed {settings.default_quiz_time_minutes || 15}-minute exam with a {settings.default_quiz_pass_mark || 80}% score or higher to unlock your verifiable PDF certificate with an embedded verification QR code.
           </p>
         </div>
 
@@ -379,7 +381,8 @@ export default function CourseDetailsPage() {
         </Link>
       </div>
 
-      {/* Course Reviews & Ratings */}
+      {/* Course Reviews & Ratings (Controlled dynamically by Admin setting) */}
+      {settings.enable_course_reviews && (
       <div className="bg-white rounded-3xl border border-slate-200 p-6 lg:p-8 shadow-sm mt-8 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100">
           <div>
@@ -474,6 +477,7 @@ export default function CourseDetailsPage() {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

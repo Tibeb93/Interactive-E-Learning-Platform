@@ -31,6 +31,7 @@ export default function App() {
             </ProtectedRoute>
           } />
           <Route path="/lessons/:id" element={<LessonWorkspacePage />} />
+          <Route path="/verify" element={<CertificateVerifyPage />} />
           <Route path="/verify/:code" element={<CertificateVerifyPage />} />
           <Route path="/dashboard" element={
             <ProtectedRoute>

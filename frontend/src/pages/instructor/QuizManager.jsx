@@ -1,15 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { HelpCircle, Plus, Trash2, Save, CheckCircle2 } from 'lucide-react';
+import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
 import api from '../../services/api';
 
 export default function QuizManager({ courseId, quiz, onUpdated }) {
+  const { settings } = useSettings();
   const { toast } = useToast();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [passMark, setPassMark] = useState(80);
-  const [timeLimit, setTimeLimit] = useState(15);
+  const [passMark, setPassMark] = useState(settings.default_quiz_pass_mark || 80);
+  const [timeLimit, setTimeLimit] = useState(settings.default_quiz_time_minutes || 15);
   const [savingQuiz, setSavingQuiz] = useState(false);
 
   // New question state
@@ -31,11 +33,11 @@ export default function QuizManager({ courseId, quiz, onUpdated }) {
       setTimeLimit(quiz.time_limit_minutes ?? 15);
     } else {
       setTitle('Final Certification Exam');
-      setDescription('Complete this timed assessment with 80% or higher to unlock your verifiable PDF certificate.');
-      setPassMark(80);
-      setTimeLimit(15);
+      setDescription('Complete this timed assessment to unlock your verifiable PDF certificate.');
+      setPassMark(settings.default_quiz_pass_mark || 80);
+      setTimeLimit(settings.default_quiz_time_minutes || 15);
     }
-  }, [quiz, courseId]);
+  }, [quiz, courseId, settings.default_quiz_pass_mark, settings.default_quiz_time_minutes]);
 
   const handleSaveQuizMeta = async (e) => {
     e.preventDefault();

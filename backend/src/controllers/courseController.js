@@ -1,6 +1,7 @@
 import pool from '../config/db.js';
 import { sendSuccess, sendError } from '../utils/responseHandler.js';
 import { calculateCourseProgress } from '../services/progressService.js';
+import { getSettingValue } from '../controllers/settingsController.js';
 
 // GET /api/courses - Public course catalog with filters & search
 export async function getCourses(req, res, next) {
@@ -200,6 +201,11 @@ export async function getCourseReviews(req, res, next) {
 // POST /api/courses/:id/reviews - Submit or update course review (Enrolled students)
 export async function upsertCourseReview(req, res, next) {
   try {
+    const reviewsEnabled = await getSettingValue('enable_course_reviews', 'true');
+    if (reviewsEnabled !== 'true') {
+      return sendError(res, 'Course reviews are currently disabled by the administrator.', 403);
+    }
+
     const courseId = req.params.id;
     const userId = req.user.id;
     const { rating, comment = '' } = req.body;

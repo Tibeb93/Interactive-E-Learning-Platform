@@ -7,6 +7,7 @@
 
 SET FOREIGN_KEY_CHECKS = 0;
 
+TRUNCATE TABLE platform_settings;
 TRUNCATE TABLE course_reviews;
 TRUNCATE TABLE certificates;
 TRUNCATE TABLE quiz_answers;
@@ -598,3 +599,36 @@ INSERT INTO question_options (question_id, label, is_correct) VALUES
 -- -----------------------------------------------------------------------------
 INSERT INTO enrollments (id, user_id, course_id, last_lesson_id) VALUES
 (1, 3, 1, 1);
+
+-- -----------------------------------------------------------------------------
+-- 12. SAMPLE COURSE REVIEW (Authentic Learner Feedback)
+-- -----------------------------------------------------------------------------
+INSERT INTO course_reviews (course_id, user_id, rating, comment) VALUES
+(1, 3, 5, 'Clean explanations and the live sandbox editor makes practicing HTML5 tags effortless.');
+
+-- -----------------------------------------------------------------------------
+-- 13. PLATFORM_SETTINGS (Dynamic Admin-Managed Configuration)
+-- -----------------------------------------------------------------------------
+INSERT INTO platform_settings (setting_key, setting_value, setting_group, label, setting_type) VALUES
+('site_name', 'CodeLearn', 'branding', 'Platform Brand Name', 'text'),
+('site_badge', 'Pro', 'branding', 'Header Brand Badge (leave blank to hide)', 'text'),
+('site_tagline', 'Interactive Browser Coding & Certification Platform', 'branding', 'Footer Tagline', 'text'),
+('footer_copyright', '© 2026 CodeLearn. All rights reserved.', 'branding', 'Footer Copyright Text', 'text'),
+('github_url', '', 'branding', 'Optional GitHub / Docs URL (shown in Footer if set)', 'url'),
+
+('hero_badge', 'Sandboxed Browser Execution · Automated Rule Evaluation · QR Certificates', 'homepage', 'Hero Top Pill Text', 'text'),
+('hero_title', 'Learn to Code with Live Browser Practice', 'homepage', 'Homepage Hero Headline', 'text'),
+('hero_subtitle', 'Master modern web development through interactive tutorials, an isolated browser code editor, instant rule-based evaluations, and verifiable PDF certificates.', 'homepage', 'Homepage Hero Subtitle', 'textarea'),
+('hero_cta_primary', 'Browse Curriculum', 'homepage', 'Hero Primary CTA Label', 'text'),
+('hero_cta_secondary', 'Create Free Account', 'homepage', 'Hero Secondary CTA Label', 'text'),
+('cta_banner_title', 'Ready to Master Modern Web Development?', 'homepage', 'Bottom CTA Title', 'text'),
+('cta_banner_subtitle', 'Write code in the isolated browser editor, pass automated challenges, and earn verifiable credentials.', 'homepage', 'Bottom CTA Subtitle', 'textarea'),
+
+('enable_hero_sandbox', 'true', 'features', 'Enable Live Interactive Sandbox on Homepage', 'boolean'),
+('enable_registration', 'true', 'features', 'Allow Public Student Registration', 'boolean'),
+('enable_public_verify', 'true', 'features', 'Enable Public Certificate Verification (/verify)', 'boolean'),
+('enable_course_reviews', 'true', 'features', 'Enable Student Course Ratings & Reviews', 'boolean'),
+('show_testimonials', 'true', 'features', 'Show Verified Learner Reviews on Homepage', 'boolean'),
+
+('default_quiz_pass_mark', '80', 'assessment', 'Default Quiz Pass Mark (%)', 'number'),
+('default_quiz_time_minutes', '15', 'assessment', 'Default Quiz Time Limit (minutes)', 'number');

@@ -168,3 +168,133 @@ export async function updateCourseStatus(req, res, next) {
     next(error);
   }
 }
+
+// GET /api/admin/settings - Full platform settings list for dynamic CMS panel
+export async function getAdminSettings(req, res, next) {
+  try {
+    const [settings] = await pool.query(
+      `SELECT id, setting_key, setting_value, setting_group, label, setting_type, updated_at
+       FROM platform_settings
+       ORDER BY FIELD(setting_group, 'branding', 'homepage', 'features', 'assessment'), id ASC`
+    );
+    return sendSuccess(res, { settings }, 'Platform settings retrieved');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// PUT /api/admin/settings - Bulk update dynamic platform settings
+export async function updateAdminSettings(req, res, next) {
+  try {
+    const { settings } = req.body;
+    if (!settings || typeof settings !== 'object') {
+      return sendError(res, 'Settings key-value map is required', 400);
+    }
+
+    for (const [key, rawValue] of Object.entries(settings)) {
+      const value = rawValue === null || rawValue === undefined ? '' : String(rawValue);
+      await pool.query(
+        `UPDATE platform_settings SET setting_value = ? WHERE setting_key = ?`,
+        [value, key]
+      );
+    }
+
+    const [updated] = await pool.query(
+      `SELECT id, setting_key, setting_value, setting_group, label, setting_type, updated_at
+       FROM platform_settings
+       ORDER BY FIELD(setting_group, 'branding', 'homepage', 'features', 'assessment'), id ASC`
+    );
+    return sendSuccess(res, { settings: updated }, 'Platform settings updated dynamically');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// GET /api/admin/categories
+export async function getAdminCategories(req, res, next) {
+  try {
+    const [categories] = await pool.query(
+      `SELECT cat.*,
+              (SELECT COUNT(*) FROM courses c WHERE c.category_id = cat.id) AS course_count
+       FROM categories cat
+       ORDER BY cat.id ASC`
+    );
+    return sendSuccess(res, { categories }, 'Categories retrieved');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// POST /api/admin/categories
+export async function createAdminCategory(req, res, next) {
+  try {
+    const { name, slug, description = '', icon_name = 'BookOpen' } = req.body;
+    if (!name?.trim()) {
+      return sendError(res, 'Category name is required', 400);
+    }
+
+    const finalSlug = (slug || name)
+      .toLowerCase()
+      .trim()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '');
+
+    if (!finalSlug) {
+      return sendError(res, 'Valid category slug required', 400);
+    }
+
+    const [existing] = await pool.query(`SELECT id FROM categories WHERE slug = ?`, [finalSlug]);
+    if (existing.length > 0) {
+      return sendError(res, 'A category with this slug already exists', 409);
+    }
+
+    const [result] = await pool.query(
+      `INSERT INTO categories (name, slug, description, icon_name) VALUES (?, ?, ?, ?)`,
+      [name.trim(), finalSlug, description.trim(), icon_name]
+    );
+
+    const [rows] = await pool.query(`SELECT * FROM categories WHERE id = ?`, [result.insertId]);
+    return sendSuccess(res, { category: rows[0] }, 'Category created', 201);
+  } catch (error) {
+    next(error);
+  }
+}
+
+// PUT /api/admin/categories/:id
+export async function updateAdminCategory(req, res, next) {
+  try {
+    const { name, description, icon_name } = req.body;
+    const [rows] = await pool.query(`SELECT * FROM categories WHERE id = ?`, [req.params.id]);
+    if (rows.length === 0) return sendError(res, 'Category not found', 404);
+
+    await pool.query(
+      `UPDATE categories SET name = ?, description = ?, icon_name = ? WHERE id = ?`,
+      [
+        name?.trim() || rows[0].name,
+        description !== undefined ? description.trim() : rows[0].description,
+        icon_name || rows[0].icon_name,
+        req.params.id
+      ]
+    );
+
+    const [updated] = await pool.query(`SELECT * FROM categories WHERE id = ?`, [req.params.id]);
+    return sendSuccess(res, { category: updated[0] }, 'Category updated');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// DELETE /api/admin/categories/:id
+export async function deleteAdminCategory(req, res, next) {
+  try {
+    const [courses] = await pool.query(`SELECT COUNT(*) AS count FROM courses WHERE category_id = ?`, [req.params.id]);
+    if (courses[0].count > 0) {
+      return sendError(res, 'Cannot delete category while courses are assigned to it.', 400);
+    }
+
+    await pool.query(`DELETE FROM categories WHERE id = ?`, [req.params.id]);
+    return sendSuccess(res, { deleted: true }, 'Category deleted');
+  } catch (error) {
+    next(error);
+  }
+}
