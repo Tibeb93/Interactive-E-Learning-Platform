@@ -1,5 +1,22 @@
+import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
+import fs from 'fs/promises';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import pool from '../config/db.js';
 import { sendSuccess, sendError } from '../utils/responseHandler.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const THUMBNAILS_DIR = path.resolve(__dirname, '../../../uploads/thumbnails');
+
+const ALLOWED_IMAGE_MIME = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif'
+};
 
 // GET /api/admin/stats - Platform aggregates
 export async function getAdminStats(req, res, next) {
@@ -60,7 +77,7 @@ export async function getAdminStats(req, res, next) {
 export async function getAdminUsers(req, res, next) {
   try {
     const [users] = await pool.query(
-      `SELECT u.id, u.name, u.email, u.avatar_url, u.role_id, r.name AS role, u.created_at,
+      `SELECT u.id, u.name, u.email, u.avatar_url, u.bio, u.role_id, r.name AS role, u.created_at,
               (SELECT COUNT(*) FROM enrollments WHERE user_id = u.id) AS enrollments_count,
               (SELECT COUNT(*) FROM certificates c JOIN enrollments e ON c.enrollment_id = e.id WHERE e.user_id = u.id) AS certificates_count
        FROM users u
@@ -69,6 +86,148 @@ export async function getAdminUsers(req, res, next) {
     );
 
     return sendSuccess(res, { users }, 'User directory retrieved');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// POST /api/admin/users - Admin creates a new user account
+export async function createAdminUser(req, res, next) {
+  try {
+    const { name, email, password, role = 'student', bio = '', avatar_url = '' } = req.body;
+    if (!name?.trim() || !email?.trim() || !password) {
+      return sendError(res, 'Name, email, and password are required', 400);
+    }
+    if (password.length < 6) {
+      return sendError(res, 'Password must be at least 6 characters long', 400);
+    }
+    if (!['student', 'instructor', 'admin'].includes(role)) {
+      return sendError(res, 'Invalid role selected', 400);
+    }
+
+    const cleanEmail = email.toLowerCase().trim();
+    const [existing] = await pool.query(`SELECT id FROM users WHERE email = ?`, [cleanEmail]);
+    if (existing.length > 0) {
+      return sendError(res, 'An account with this email already exists', 409);
+    }
+
+    const [roleRows] = await pool.query(`SELECT id FROM roles WHERE name = ?`, [role]);
+    if (roleRows.length === 0) return sendError(res, 'Role not found', 400);
+
+    const passwordHash = await bcrypt.hash(password, Number(process.env.BCRYPT_SALT_ROUNDS) || 10);
+    const [result] = await pool.query(
+      `INSERT INTO users (role_id, name, email, password_hash, bio, avatar_url)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [roleRows[0].id, name.trim(), cleanEmail, passwordHash, bio.trim() || null, avatar_url.trim() || null]
+    );
+
+    const [created] = await pool.query(
+      `SELECT u.id, u.name, u.email, u.avatar_url, u.bio, u.role_id, r.name AS role, u.created_at,
+              0 AS enrollments_count, 0 AS certificates_count
+       FROM users u JOIN roles r ON u.role_id = r.id WHERE u.id = ?`,
+      [result.insertId]
+    );
+
+    return sendSuccess(res, { user: created[0] }, 'User account created', 201);
+  } catch (error) {
+    next(error);
+  }
+}
+
+// PUT /api/admin/users/:id - Edit full user account details (name, email, role, bio, optional password)
+export async function updateAdminUser(req, res, next) {
+  try {
+    const targetUserId = Number(req.params.id);
+    const { name, email, role, bio, avatar_url, password } = req.body;
+
+    const [rows] = await pool.query(
+      `SELECT u.*, r.name AS role_name FROM users u JOIN roles r ON u.role_id = r.id WHERE u.id = ?`,
+      [targetUserId]
+    );
+    if (rows.length === 0) return sendError(res, 'User not found', 404);
+    const existing = rows[0];
+
+    const nextRole = role || existing.role_name;
+    if (!['student', 'instructor', 'admin'].includes(nextRole)) {
+      return sendError(res, 'Valid role required: student, instructor, or admin', 400);
+    }
+    if (targetUserId === req.user.id && nextRole !== 'admin') {
+      return sendError(res, 'You cannot demote your own administrator account', 400);
+    }
+
+    const [roleRows] = await pool.query(`SELECT id FROM roles WHERE name = ?`, [nextRole]);
+    if (roleRows.length === 0) return sendError(res, 'Role not recognized', 400);
+
+    const nextEmail = email ? email.toLowerCase().trim() : existing.email;
+    if (nextEmail !== existing.email) {
+      const [dup] = await pool.query(`SELECT id FROM users WHERE email = ? AND id != ?`, [nextEmail, targetUserId]);
+      if (dup.length > 0) {
+        return sendError(res, 'Another account is already using that email address', 409);
+      }
+    }
+
+    let nextPasswordHash = existing.password_hash;
+    if (password && password.trim().length > 0) {
+      if (password.trim().length < 6) {
+        return sendError(res, 'New password must be at least 6 characters long', 400);
+      }
+      nextPasswordHash = await bcrypt.hash(password.trim(), Number(process.env.BCRYPT_SALT_ROUNDS) || 10);
+    }
+
+    await pool.query(
+      `UPDATE users
+       SET name = ?, email = ?, role_id = ?, bio = ?, avatar_url = ?, password_hash = ?
+       WHERE id = ?`,
+      [
+        name?.trim() || existing.name,
+        nextEmail,
+        roleRows[0].id,
+        bio !== undefined ? (bio.trim() || null) : existing.bio,
+        avatar_url !== undefined ? (avatar_url.trim() || null) : existing.avatar_url,
+        nextPasswordHash,
+        targetUserId
+      ]
+    );
+
+    const [updated] = await pool.query(
+      `SELECT u.id, u.name, u.email, u.avatar_url, u.bio, u.role_id, r.name AS role, u.created_at,
+              (SELECT COUNT(*) FROM enrollments WHERE user_id = u.id) AS enrollments_count,
+              (SELECT COUNT(*) FROM certificates c JOIN enrollments e ON c.enrollment_id = e.id WHERE e.user_id = u.id) AS certificates_count
+       FROM users u JOIN roles r ON u.role_id = r.id WHERE u.id = ?`,
+      [targetUserId]
+    );
+
+    return sendSuccess(res, { user: updated[0] }, 'User account updated');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// DELETE /api/admin/users/:id - Remove user account safely
+export async function deleteAdminUser(req, res, next) {
+  try {
+    const targetUserId = Number(req.params.id);
+    if (targetUserId === req.user.id) {
+      return sendError(res, 'You cannot delete your own active administrator account', 400);
+    }
+
+    const [rows] = await pool.query(`SELECT id FROM users WHERE id = ?`, [targetUserId]);
+    if (rows.length === 0) return sendError(res, 'User not found', 404);
+
+    const [authoredCourses] = await pool.query(
+      `SELECT COUNT(*) AS count FROM courses WHERE instructor_id = ?`,
+      [targetUserId]
+    );
+    if (authoredCourses[0].count > 0) {
+      return sendError(
+        res,
+        `Cannot delete user: owns ${authoredCourses[0].count} course(s). Reassign or delete their courses first.`,
+        400
+      );
+    }
+
+    await pool.query(`DELETE FROM users WHERE id = ?`, [targetUserId]);
+    return sendSuccess(res, { deleted: true, userId: targetUserId }, 'User account deleted');
   } catch (error) {
     next(error);
   }
@@ -125,11 +284,11 @@ export async function getAdminCertificates(req, res, next) {
   }
 }
 
-// GET /api/admin/courses - All courses for governance moderation
+// GET /api/admin/courses - All courses for governance moderation & editing
 export async function getAdminCourses(req, res, next) {
   try {
     const [courses] = await pool.query(
-      `SELECT c.id, c.title, c.slug, c.level, c.status, c.created_at,
+      `SELECT c.id, c.title, c.slug, c.description, c.thumbnail_url, c.category_id, c.level, c.duration_minutes, c.status, c.created_at,
               cat.name AS category_name,
               u.name AS instructor_name,
               (SELECT COUNT(*) FROM enrollments WHERE course_id = c.id) AS student_count,
@@ -141,6 +300,84 @@ export async function getAdminCourses(req, res, next) {
     );
 
     return sendSuccess(res, { courses }, 'Admin courses directory retrieved');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// PUT /api/admin/courses/:id - Update course metadata & thumbnail dynamically
+export async function updateAdminCourse(req, res, next) {
+  try {
+    const courseId = req.params.id;
+    const [rows] = await pool.query(`SELECT * FROM courses WHERE id = ?`, [courseId]);
+    if (rows.length === 0) return sendError(res, 'Course not found', 404);
+    const current = rows[0];
+
+    const { title, description, category_id, level, duration_minutes, status, thumbnail_url } = req.body;
+
+    await pool.query(
+      `UPDATE courses
+       SET title = ?, description = ?, category_id = ?, level = ?, duration_minutes = ?, status = ?, thumbnail_url = ?
+       WHERE id = ?`,
+      [
+        title?.trim() || current.title,
+        description !== undefined ? description.trim() : current.description,
+        category_id ? Number(category_id) : current.category_id,
+        level && ['beginner', 'intermediate', 'advanced'].includes(level) ? level : current.level,
+        duration_minutes !== undefined ? Number(duration_minutes) : current.duration_minutes,
+        status && ['draft', 'published'].includes(status) ? status : current.status,
+        thumbnail_url !== undefined ? (thumbnail_url.trim() || null) : current.thumbnail_url,
+        courseId
+      ]
+    );
+
+    const [updated] = await pool.query(
+      `SELECT c.*, cat.name AS category_name, u.name AS instructor_name,
+              (SELECT COUNT(*) FROM enrollments WHERE course_id = c.id) AS student_count,
+              (SELECT COUNT(*) FROM lessons l JOIN course_modules m ON l.module_id = m.id WHERE m.course_id = c.id) AS lesson_count
+       FROM courses c
+       JOIN categories cat ON c.category_id = cat.id
+       JOIN users u ON c.instructor_id = u.id
+       WHERE c.id = ?`,
+      [courseId]
+    );
+
+    return sendSuccess(res, { course: updated[0] }, 'Course details and thumbnail updated');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// POST /api/admin/upload-thumbnail - Save uploaded image to backend/uploads/thumbnails
+export async function uploadCourseThumbnail(req, res, next) {
+  try {
+    const { dataUrl } = req.body;
+    if (!dataUrl || typeof dataUrl !== 'string') {
+      return sendError(res, 'Image data payload is required', 400);
+    }
+
+    const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+    if (!match) {
+      return sendError(res, 'Invalid image format. Please upload PNG, JPG, WebP, or GIF.', 400);
+    }
+
+    const mime = match[1].toLowerCase();
+    const ext = ALLOWED_IMAGE_MIME[mime];
+    if (!ext) {
+      return sendError(res, 'Unsupported image type. Allowed: PNG, JPG, WebP, GIF.', 400);
+    }
+
+    const buffer = Buffer.from(match[2], 'base64');
+    if (buffer.length > 5 * 1024 * 1024) {
+      return sendError(res, 'Image size must be 5MB or smaller.', 400);
+    }
+
+    await fs.mkdir(THUMBNAILS_DIR, { recursive: true });
+    const fileName = `thumb-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.${ext}`;
+    await fs.writeFile(path.join(THUMBNAILS_DIR, fileName), buffer);
+
+    const url = `${req.protocol}://${req.get('host')}/uploads/thumbnails/${fileName}`;
+    return sendSuccess(res, { url }, 'Thumbnail image uploaded', 201);
   } catch (error) {
     next(error);
   }

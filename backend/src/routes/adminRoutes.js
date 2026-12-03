@@ -2,10 +2,15 @@ import express from 'express';
 import {
   getAdminStats,
   getAdminUsers,
+  createAdminUser,
+  updateAdminUser,
+  deleteAdminUser,
   updateUserRole,
   getAdminCertificates,
   getAdminCourses,
+  updateAdminCourse,
   updateCourseStatus,
+  uploadCourseThumbnail,
   getAdminSettings,
   updateAdminSettings,
   getAdminCategories,
@@ -23,15 +28,28 @@ router.use(authenticateToken);
 router.use(requireRole('admin'));
 
 router.get('/stats', getAdminStats);
-router.get('/users', getAdminUsers);
-router.patch('/users/:id/role', updateUserRole);
-router.get('/certificates', getAdminCertificates);
-router.get('/courses', getAdminCourses);
-router.patch('/courses/:id/status', updateCourseStatus);
 
+// User Management CRUD
+router.get('/users', getAdminUsers);
+router.post('/users', createAdminUser);
+router.put('/users/:id', updateAdminUser);
+router.delete('/users/:id', deleteAdminUser);
+router.patch('/users/:id/role', updateUserRole);
+
+// Course Governance & Thumbnail Uploads
+router.get('/courses', getAdminCourses);
+router.put('/courses/:id', updateAdminCourse);
+router.patch('/courses/:id/status', updateCourseStatus);
+router.post('/upload-thumbnail', uploadCourseThumbnail);
+
+// Certificates
+router.get('/certificates', getAdminCertificates);
+
+// Site & Feature Settings
 router.get('/settings', getAdminSettings);
 router.put('/settings', updateAdminSettings);
 
+// Dynamic Categories
 router.get('/categories', getAdminCategories);
 router.post('/categories', createAdminCategory);
 router.put('/categories/:id', updateAdminCategory);

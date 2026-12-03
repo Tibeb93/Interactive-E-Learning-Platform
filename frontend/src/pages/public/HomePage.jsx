@@ -1,55 +1,58 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
-  BookOpen,
-  CheckCircle2,
-  ArrowRight,
-  Sparkles,
-  Terminal,
-  Award,
+  Search,
   Play,
-  ShieldCheck,
+  ArrowRight,
   Star,
-  Check,
-  Code2
+  BookOpen,
+  Code2,
+  Award,
+  ShieldCheck
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
 import api from '../../services/api';
 
-const PRESET_SNIPPETS = {
-  button: {
-    title: 'Interactive Button',
-    html: `<div class="card">\n  <h2>Hello Developer!</h2>\n  <p>Click the button to test JavaScript execution.</p>\n  <button onclick="changeColor()">Click Me</button>\n</div>`,
-    css: `body {\n  font-family: sans-serif;\n  display: flex;\n  justify-content: center;\n  align-items: center;\n  min-height: 100vh;\n  margin: 0;\n  background: #f8fafc;\n}\n.card {\n  background: white;\n  padding: 24px;\n  border-radius: 16px;\n  box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1);\n  text-align: center;\n}\nh2 { margin-top: 0; color: #0f172a; }\np { color: #64748b; font-size: 14px; }\nbutton {\n  background: #4f46e5;\n  color: white;\n  border: none;\n  padding: 10px 20px;\n  border-radius: 8px;\n  font-weight: 600;\n  cursor: pointer;\n}`,
-    js: `function changeColor() {\n  const btn = document.querySelector('button');\n  btn.style.background = btn.style.background === 'rgb(22, 163, 74)' ? '#4f46e5' : '#16a34a';\n  btn.innerText = 'Color Changed!';\n}`
+const EXAMPLE_CODE_BY_CATEGORY = {
+  html: {
+    label: 'HTML Example',
+    html: `<!DOCTYPE html>\n<html>\n<head>\n  <title>HTML Tutorial</title>\n</head>\n<body>\n  <h1>This is a Heading</h1>\n  <p>This is a paragraph.</p>\n</body>\n</html>`,
+    css: `body { font-family: sans-serif; padding: 20px; }\nh1 { color: #4f46e5; }`,
+    js: ''
   },
-  card: {
-    title: 'Profile Card',
-    html: `<div class="profile">\n  <div class="avatar">JS</div>\n  <div class="info">\n    <h3>Interactive Preview</h3>\n    <p>Sandboxed HTML & CSS</p>\n    <span class="badge">Live Output</span>\n  </div>\n</div>`,
-    css: `body {\n  font-family: sans-serif;\n  display: flex;\n  justify-content: center;\n  align-items: center;\n  min-height: 100vh;\n  margin: 0;\n  background: #f8fafc;\n}\n.profile {\n  display: flex;\n  align-items: center;\n  gap: 16px;\n  background: white;\n  padding: 20px 24px;\n  border-radius: 16px;\n  border: 1px solid #e2e8f0;\n}\n.avatar {\n  width: 50px;\n  height: 50px;\n  background: #4f46e5;\n  color: white;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  border-radius: 50%;\n  font-weight: bold;\n}\n.info h3 { margin: 0; font-size: 16px; color: #0f172a; }\n.info p { margin: 2px 0 6px; font-size: 13px; color: #64748b; }\n.badge {\n  background: #eef2ff;\n  color: #4f46e5;\n  font-size: 10px;\n  font-weight: 700;\n  padding: 3px 8px;\n  border-radius: 12px;\n}`,
-    js: ``
+  css: {
+    label: 'CSS Example',
+    html: `<div class="card">\n  <h2>Styled Card</h2>\n  <p>Built with clean CSS3 rules.</p>\n</div>`,
+    css: `body { font-family: sans-serif; background: #f8fafc; padding: 20px; }\n.card {\n  background: white;\n  padding: 20px;\n  border-radius: 12px;\n  border: 1px solid #e2e8f0;\n}`,
+    js: ''
+  },
+  javascript: {
+    label: 'JavaScript Example',
+    html: `<h2 id="demo">Click the button</h2>\n<button onclick="greet()">Click Me</button>`,
+    css: `body { font-family: sans-serif; padding: 20px; }\nbutton { background: #4f46e5; color: white; border: none; padding: 10px 18px; border-radius: 8px; cursor: pointer; }`,
+    js: `function greet() {\n  document.getElementById("demo").innerHTML = "Hello Developer!";\n}`
   }
 };
 
 export default function HomePage() {
   const { isAuthenticated } = useAuth();
   const { settings, stats, recentReviews } = useSettings();
+  const navigate = useNavigate();
 
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [heroSearch, setHeroSearch] = useState('');
 
-  const [activePreset, setActivePreset] = useState('button');
-  const [demoCode, setDemoCode] = useState(PRESET_SNIPPETS.button);
-  const [renderedDemo, setRenderedDemo] = useState(PRESET_SNIPPETS.button);
-  const [demoTab, setDemoTab] = useState('html');
-
-  const iframeRef = useRef(null);
+  // Interactive Sandbox state (shared for "Try it Yourself" buttons)
+  const [sandboxTab, setSandboxTab] = useState('html');
+  const [sandboxCode, setSandboxCode] = useState(EXAMPLE_CODE_BY_CATEGORY.html);
+  const [renderedCode, setRenderedCode] = useState(EXAMPLE_CODE_BY_CATEGORY.html);
 
   useEffect(() => {
-    async function loadFeaturedCourses() {
+    async function loadCourses() {
       try {
-        const res = await api.get('/courses?limit=3');
+        const res = await api.get('/courses?limit=6');
         if (res.data.success) {
           setCourses(res.data.data.courses);
         }
@@ -59,17 +62,22 @@ export default function HomePage() {
         setLoading(false);
       }
     }
-    loadFeaturedCourses();
+    loadCourses();
   }, []);
 
-  const handleSelectPreset = (key) => {
-    setActivePreset(key);
-    setDemoCode(PRESET_SNIPPETS[key]);
-    setRenderedDemo(PRESET_SNIPPETS[key]);
+  const handleHeroSearch = (e) => {
+    e.preventDefault();
+    const q = heroSearch.trim();
+    navigate(q ? `/courses?search=${encodeURIComponent(q)}` : '/courses');
   };
 
-  const handleRunDemo = () => {
-    setRenderedDemo({ ...demoCode });
+  const handleTrySnippet = (slug) => {
+    const preset = EXAMPLE_CODE_BY_CATEGORY[slug] || EXAMPLE_CODE_BY_CATEGORY.html;
+    setSandboxCode(preset);
+    setRenderedCode(preset);
+    setSandboxTab(slug === 'css' ? 'css' : slug === 'javascript' ? 'js' : 'html');
+    const el = document.getElementById('try-it-sandbox');
+    if (el) el.scrollIntoView({ behavior: 'smooth' });
   };
 
   const buildDoc = (html, css, js) => {
@@ -78,377 +86,269 @@ export default function HomePage() {
 
   return (
     <div className="flex-1 bg-white">
-      {/* 1. Hero Section (Fully Admin-Configurable) */}
-      <section className="border-b border-slate-200 pt-16 pb-20 sm:pt-20 sm:pb-24">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          {settings.hero_badge && (
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-100 border border-slate-200 text-slate-700 text-xs font-semibold mb-6">
-              <Sparkles className="h-3.5 w-3.5 text-slate-500" />
-              {settings.hero_badge}
-            </div>
-          )}
-
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold text-slate-900 tracking-tight max-w-4xl mx-auto leading-tight">
-            {settings.hero_title}
+      {/* ================= 1. CLEAN MODERN HERO BANNER ================= */}
+      <section className="bg-slate-900 text-white py-20 sm:py-24 px-4 border-b border-slate-800">
+        <div className="max-w-3xl mx-auto text-center">
+          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-tight text-white">
+            {settings.hero_title || 'Learn to Code with Live Browser Practice'}
           </h1>
 
-          <p className="mt-5 text-base sm:text-lg text-slate-600 max-w-2xl mx-auto leading-relaxed">
+          <p className="mt-4 text-base sm:text-lg text-slate-300 max-w-2xl mx-auto leading-relaxed">
             {settings.hero_subtitle}
           </p>
 
-          <div className="mt-8 flex flex-col sm:flex-row justify-center gap-3">
-            <Link
-              to="/courses"
-              className="inline-flex items-center justify-center gap-2 bg-brand-600 hover:bg-brand-700 text-white font-semibold px-6 py-3 rounded-xl shadow-sm hover:shadow transition-all text-sm"
+          {/* Direct Tutorial & Course Search */}
+          <form onSubmit={handleHeroSearch} className="mt-8 max-w-xl mx-auto flex rounded-full overflow-hidden bg-white shadow-lg border border-slate-200/20">
+            <input
+              type="text"
+              value={heroSearch}
+              onChange={(e) => setHeroSearch(e.target.value)}
+              placeholder="Search tutorials & tracks, e.g. HTML, CSS, JavaScript..."
+              className="flex-1 px-6 py-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="px-7 bg-brand-600 hover:bg-brand-700 text-white font-semibold flex items-center justify-center transition-colors"
+              aria-label="Search Courses"
             >
-              <BookOpen className="h-4 w-4" /> {settings.hero_cta_primary || 'Browse Curriculum'}
-            </Link>
+              <Search className="h-5 w-5" />
+            </button>
+          </form>
 
-            {isAuthenticated ? (
-              <Link
-                to="/dashboard"
-                className="inline-flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold px-6 py-3 rounded-xl transition-all text-sm"
-              >
-                Open My Dashboard <ArrowRight className="h-4 w-4" />
-              </Link>
-            ) : (
-              settings.enable_registration && (
-                <Link
-                  to="/register"
-                  className="inline-flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold px-6 py-3 rounded-xl transition-all text-sm"
-                >
-                  {settings.hero_cta_secondary || 'Create Free Account'} <ArrowRight className="h-4 w-4" />
+          {/* Simple Action Links */}
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-4 text-sm font-semibold">
+            <Link to="/courses" className="text-slate-200 underline underline-offset-4 hover:text-white transition-colors">
+              {settings.hero_cta_primary || 'Browse Curriculum'}
+            </Link>
+            {!isAuthenticated && settings.enable_registration && (
+              <>
+                <span className="text-slate-600">·</span>
+                <Link to="/register" className="text-brand-400 hover:text-brand-300 transition-colors">
+                  {settings.hero_cta_secondary || 'Create Free Account'} &rarr;
                 </Link>
-              )
+              </>
             )}
           </div>
-
-          {/* Live "Try It Yourself" Sandbox Widget (Togglable by Admin) */}
-          {settings.enable_hero_sandbox && (
-            <div className="mt-14 max-w-4xl mx-auto bg-slate-900 rounded-3xl border border-slate-800 overflow-hidden shadow-2xl text-left">
-              <div className="h-12 bg-slate-950 border-b border-slate-800 px-4 flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
-                    <Terminal className="h-4 w-4 text-slate-400" /> Live Interactive Sandbox
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <div className="hidden sm:flex items-center gap-1 bg-slate-900 p-0.5 rounded-lg border border-slate-800 text-xs">
-                    {Object.keys(PRESET_SNIPPETS).map((key) => (
-                      <button
-                        key={key}
-                        onClick={() => handleSelectPreset(key)}
-                        className={`px-2.5 py-1 rounded font-medium text-xs transition-colors ${
-                          activePreset === key ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        {PRESET_SNIPPETS[key].title}
-                      </button>
-                    ))}
-                  </div>
-
-                  <button
-                    onClick={handleRunDemo}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs rounded-lg shadow transition-all active:scale-95"
-                  >
-                    <Play className="h-3 w-3 fill-current" /> Run Code
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 h-72 sm:h-80 bg-slate-900">
-                <div className="flex flex-col border-r border-slate-800 h-full overflow-hidden">
-                  <div className="h-8 bg-slate-950 border-b border-slate-800/80 px-3 flex items-center gap-1">
-                    {['html', 'css', 'js'].map((tab) => (
-                      <button
-                        key={tab}
-                        onClick={() => setDemoTab(tab)}
-                        className={`px-2.5 py-0.5 text-xs font-semibold rounded ${
-                          demoTab === tab ? 'bg-slate-800 text-white' : 'text-slate-500 hover:text-slate-300'
-                        }`}
-                      >
-                        {tab.toUpperCase()}
-                      </button>
-                    ))}
-                  </div>
-                  <textarea
-                    value={demoCode[demoTab]}
-                    onChange={(e) => setDemoCode((prev) => ({ ...prev, [demoTab]: e.target.value }))}
-                    className="w-full flex-1 bg-slate-900 text-slate-200 font-mono text-xs p-4 focus:outline-none resize-none leading-relaxed"
-                    spellCheck="false"
-                  />
-                </div>
-
-                <div className="flex flex-col bg-white h-full overflow-hidden">
-                  <div className="h-8 bg-slate-100 border-b border-slate-200 px-3 flex items-center justify-between text-[11px] text-slate-500 font-medium">
-                    <span>Isolated Output Preview</span>
-                    <span className="text-emerald-600 font-semibold font-mono text-[10px]">sandbox="allow-scripts"</span>
-                  </div>
-                  <div className="flex-1 relative overflow-hidden bg-white">
-                    <iframe
-                      ref={iframeRef}
-                      title="Live Hero Demo"
-                      sandbox="allow-scripts"
-                      srcDoc={buildDoc(renderedDemo.html, renderedDemo.css, renderedDemo.js)}
-                      className="w-full h-full border-0"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
         </div>
       </section>
 
-      {/* 2. Live Database Metrics Strip */}
-      <section className="bg-slate-50 border-b border-slate-200 py-10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
-            <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-sm">
-              <div className="h-8 w-8 mx-auto mb-2 flex items-center justify-center">
-                <BookOpen className="h-6 w-6 text-brand-600" />
-              </div>
-              <div className="text-2xl font-extrabold text-slate-900">{stats.publishedCourses}</div>
-              <p className="text-xs text-slate-500 mt-1">Published Learning Tracks</p>
-            </div>
+      {/* ================= 2. CLEAN ALTERNATING TRACK SHOWCASE BANDS ================= */}
+      {!loading && courses.length > 0 && (
+        <div>
+          {courses.map((course, idx) => {
+            const snippet = EXAMPLE_CODE_BY_CATEGORY[course.category_slug] || EXAMPLE_CODE_BY_CATEGORY.html;
+            const previewCode =
+              course.category_slug === 'css'
+                ? snippet.css
+                : course.category_slug === 'javascript'
+                  ? snippet.js
+                  : snippet.html;
 
-            <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-sm">
-              <div className="h-8 w-8 mx-auto mb-2 flex items-center justify-center">
-                <ShieldCheck className="h-6 w-6 text-emerald-600" />
-              </div>
-              <div className="text-2xl font-extrabold text-slate-900">{stats.totalLessons}</div>
-              <p className="text-xs text-slate-500 mt-1">Interactive Tutorials</p>
-            </div>
+            const isEven = idx % 2 === 0;
 
-            <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-sm">
-              <div className="h-8 w-8 mx-auto mb-2 flex items-center justify-center">
-                <Code2 className="h-6 w-6 text-purple-600" />
-              </div>
-              <div className="text-2xl font-extrabold text-slate-900">{stats.totalExercises}</div>
-              <p className="text-xs text-slate-500 mt-1">Automated Challenges</p>
-            </div>
+            return (
+              <section
+                key={course.id}
+                className={`${isEven ? 'bg-white' : 'bg-slate-50'} border-b border-slate-200 py-14 sm:py-16`}
+              >
+                <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+                  {/* Left: Course Info & Direct CTAs */}
+                  <div className="lg:col-span-5 text-center lg:text-left space-y-4">
+                    <span className="inline-block text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-md bg-brand-50 border border-brand-100 text-brand-700">
+                      {course.category_name} · {course.level}
+                    </span>
 
-            <div className="p-4 bg-white rounded-2xl border border-slate-200 shadow-sm">
-              <div className="h-8 w-8 mx-auto mb-2 flex items-center justify-center">
-                <Award className="h-6 w-6 text-amber-500" />
-              </div>
-              <div className="text-2xl font-extrabold text-slate-900">{stats.certificatesIssued}</div>
-              <p className="text-xs text-slate-500 mt-1">Verified Credentials Issued</p>
-            </div>
-          </div>
-        </div>
-      </section>
+                    <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight">
+                      {course.title}
+                    </h2>
 
-      {/* 3. How It Works */}
-      <section className="py-20 border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto mb-16">
-            <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">
-              How {settings.site_name || 'CodeLearn'} Works
-            </h2>
-            <p className="text-slate-500 text-sm mt-2">
-              A structured workflow combining tutorials, isolated browser execution, automated checking, and certification.
-            </p>
-          </div>
+                    <p className="text-sm text-slate-600 leading-relaxed">
+                      {course.description}
+                    </p>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm flex flex-col justify-between">
-              <div>
-                <span className="h-8 w-8 rounded-full bg-slate-100 text-slate-800 font-bold text-xs flex items-center justify-center mb-6">
-                  01
-                </span>
-                <h3 className="text-xl font-bold text-slate-900">Study Structured Lessons</h3>
-                <p className="text-slate-600 text-sm mt-3 leading-relaxed">
-                  Progress module by module through formatted Markdown tutorials and interactive starter snippets.
-                </p>
-              </div>
-              <div className="mt-6 pt-4 border-t border-slate-100 text-xs font-semibold text-slate-500 flex items-center gap-1.5">
-                <Check className="h-4 w-4 text-emerald-600" /> Dynamic curriculum syllabus
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm flex flex-col justify-between">
-              <div>
-                <span className="h-8 w-8 rounded-full bg-slate-100 text-slate-800 font-bold text-xs flex items-center justify-center mb-6">
-                  02
-                </span>
-                <h3 className="text-xl font-bold text-slate-900">Practice in Monaco Sandbox</h3>
-                <p className="text-slate-600 text-sm mt-3 leading-relaxed">
-                  Write HTML, CSS, and JavaScript side-by-side with live isolated iframe previews and automated diagnostic feedback.
-                </p>
-              </div>
-              <div className="mt-6 pt-4 border-t border-slate-100 text-xs font-semibold text-slate-500 flex items-center gap-1.5">
-                <Check className="h-4 w-4 text-emerald-600" /> Virtual console interceptor
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-slate-200 p-8 shadow-sm flex flex-col justify-between">
-              <div>
-                <span className="h-8 w-8 rounded-full bg-slate-100 text-slate-800 font-bold text-xs flex items-center justify-center mb-6">
-                  03
-                </span>
-                <h3 className="text-xl font-bold text-slate-900">Earn Verifiable Credentials</h3>
-                <p className="text-slate-600 text-sm mt-3 leading-relaxed">
-                  Complete all lessons and challenges, pass the timed exam, and download a QR-verifiable PDF certificate.
-                </p>
-              </div>
-              <div className="mt-6 pt-4 border-t border-slate-100 text-xs font-semibold text-slate-500 flex items-center gap-1.5">
-                <Check className="h-4 w-4 text-emerald-600" /> Public registry proof
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. Featured Curriculum Tracks */}
-      <section className="py-20 border-b border-slate-200 bg-slate-50/50">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-end mb-10 gap-4">
-            <div>
-              <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">Featured Learning Tracks</h2>
-              <p className="text-slate-500 text-sm mt-1">Published courses available for immediate enrollment.</p>
-            </div>
-            <Link to="/courses" className="text-xs font-semibold text-brand-600 hover:text-brand-700 flex items-center gap-1">
-              View All Tracks <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-
-          {loading ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {[1, 2, 3].map((n) => (
-                <div key={n} className="bg-white rounded-3xl border border-slate-200 h-80 animate-pulse p-4" />
-              ))}
-            </div>
-          ) : courses.length === 0 ? (
-            <div className="bg-white rounded-3xl border border-slate-200 p-12 text-center text-sm text-slate-500">
-              No published courses available yet. Instructors can publish courses in Instructor Studio.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {courses.map((course) => (
-                <div
-                  key={course.id}
-                  className="bg-white rounded-3xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between"
-                >
-                  <div>
-                    <img
-                      src={course.thumbnail_url}
-                      alt={course.title}
-                      className="h-44 w-full object-cover"
-                    />
-                    <div className="p-6">
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-[10px] font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 uppercase tracking-wider">
-                          {course.category_name}
-                        </span>
-                        <span className="text-xs text-slate-400 capitalize">{course.level}</span>
-                      </div>
-
-                      <h3 className="font-bold text-slate-900 text-lg line-clamp-1 mt-1">{course.title}</h3>
-                      <p className="text-slate-600 text-xs mt-2 line-clamp-2 leading-relaxed">{course.description}</p>
-                    </div>
-                  </div>
-
-                  <div className="p-6 pt-0">
-                    <div className="pt-4 border-t border-slate-100 flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <img src={course.instructor_avatar} alt={course.instructor_name} className="h-6 w-6 rounded-full object-cover" />
-                        <span className="text-xs text-slate-600 font-medium">{course.instructor_name}</span>
-                      </div>
+                    <div className="pt-2 flex flex-wrap justify-center lg:justify-start gap-3">
                       <Link
                         to={`/courses/${course.id}`}
-                        className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-brand-50 text-brand-700 hover:bg-brand-100 transition-colors"
+                        className="px-6 py-2.5 rounded-full bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs shadow-xs transition-colors"
                       >
-                        Syllabus &rarr;
+                        Start {course.category_slug?.toUpperCase() || 'Course'}
+                      </Link>
+                      <Link
+                        to={`/courses/${course.id}/quiz`}
+                        className="px-6 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors"
+                      >
+                        Get Certified
                       </Link>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      </section>
 
-      {/* 5. Verified Student Reviews from Database (Shown only if enabled & reviews exist) */}
-      {settings.show_testimonials && settings.enable_course_reviews && recentReviews.length > 0 && (
-        <section className="py-20 border-b border-slate-200">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="text-center max-w-2xl mx-auto mb-12">
-              <h2 className="text-3xl font-extrabold text-slate-900 tracking-tight">Verified Learner Feedback</h2>
-              <p className="text-slate-500 text-sm mt-1">
-                Real reviews submitted by students enrolled on {settings.site_name || 'CodeLearn'}.
+                  {/* Right: Modern Crisp Code Example Card */}
+                  <div className="lg:col-span-7">
+                    <div className="bg-slate-50 border border-slate-200 rounded-2xl p-5 shadow-sm">
+                      <div className="flex items-center justify-between mb-3">
+                        <h3 className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                          {snippet.label}
+                        </h3>
+                        <span className="text-[11px] font-mono text-slate-400">Live Snippet</span>
+                      </div>
+
+                      <div className="bg-white border border-slate-200 border-l-4 border-l-brand-600 rounded-xl p-4 overflow-x-auto">
+                        <pre className="text-xs font-mono text-slate-800 leading-relaxed">
+                          <code>{previewCode}</code>
+                        </pre>
+                      </div>
+
+                      {settings.enable_hero_sandbox && (
+                        <div className="mt-4">
+                          <button
+                            type="button"
+                            onClick={() => handleTrySnippet(course.category_slug)}
+                            className="inline-flex items-center gap-1.5 px-5 py-2 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors"
+                          >
+                            Try it Yourself &raquo;
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {/* ================= 3. CLEAN INTERACTIVE SANDBOX ================= */}
+      {settings.enable_hero_sandbox && (
+        <section id="try-it-sandbox" className="py-16 bg-slate-900 text-white border-b border-slate-800">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="text-center mb-8">
+              <h2 className="text-3xl font-extrabold tracking-tight">Live Browser Code Editor</h2>
+              <p className="text-sm text-slate-400 mt-1">
+                Test HTML, CSS, and JavaScript inside an isolated sandboxed frame — zero setup required.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {recentReviews.slice(0, 3).map((rev) => (
-                <div key={rev.id} className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
-                  <div>
-                    <div className="flex items-center gap-1 text-amber-500 mb-3">
-                      {[...Array(Number(rev.rating))].map((_, i) => (
-                        <Star key={i} className="h-4 w-4 fill-current" />
-                      ))}
-                    </div>
-                    <p className="text-xs text-slate-700 leading-relaxed italic">
-                      "{rev.comment || 'Completed this course track.'}"
-                    </p>
-                  </div>
-                  <div className="mt-6 pt-4 border-t border-slate-100 flex items-center gap-3">
-                    <div className="h-8 w-8 rounded-full bg-brand-100 text-brand-700 font-bold flex items-center justify-center text-xs">
-                      {rev.user_name?.charAt(0).toUpperCase() || 'U'}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-slate-900 truncate">{rev.user_name}</p>
-                      <Link
-                        to={`/courses/${rev.course_id}`}
-                        className="text-[10px] text-brand-600 hover:underline truncate block"
-                      >
-                        {rev.course_title}
-                      </Link>
-                    </div>
-                  </div>
+            <div className="bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden shadow-xl">
+              <div className="h-12 px-4 border-b border-slate-800 flex items-center justify-between">
+                <div className="flex items-center gap-1">
+                  {['html', 'css', 'js'].map((tab) => (
+                    <button
+                      key={tab}
+                      onClick={() => setSandboxTab(tab)}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold uppercase ${sandboxTab === tab ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'
+                        }`}
+                    >
+                      {tab}
+                    </button>
+                  ))}
                 </div>
-              ))}
+
+                <button
+                  onClick={() => setRenderedCode({ ...sandboxCode })}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs transition-colors"
+                >
+                  <Play className="h-3 w-3 fill-current" /> Run Code
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 h-72">
+                <textarea
+                  value={sandboxCode[sandboxTab]}
+                  onChange={(e) => setSandboxCode((prev) => ({ ...prev, [sandboxTab]: e.target.value }))}
+                  className="w-full h-full bg-slate-900 text-slate-100 font-mono text-xs p-4 border-b md:border-b-0 md:border-r border-slate-800 focus:outline-none resize-none leading-relaxed"
+                  spellCheck="false"
+                />
+                <iframe
+                  title="Interactive Try It Preview"
+                  sandbox="allow-scripts"
+                  srcDoc={buildDoc(renderedCode.html, renderedCode.css, renderedCode.js)}
+                  className="w-full h-full bg-white border-0"
+                />
+              </div>
             </div>
           </div>
         </section>
       )}
 
-      {/* 6. Dynamic Bottom Call to Action */}
-      <section className="py-16 sm:py-20 bg-slate-900 text-white text-center">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-          <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
-            {settings.cta_banner_title}
-          </h2>
-          <p className="mt-3 text-sm sm:text-base text-slate-400 max-w-xl mx-auto">
-            {settings.cta_banner_subtitle}
-          </p>
+      {/* ================= 4. LIVE PLATFORM METRICS + REVIEWS + CTA ================= */}
+      <section className="py-16 bg-white">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <BookOpen className="h-5 w-5 text-brand-600 mx-auto mb-1" />
+              <div className="text-xl font-extrabold text-slate-900">{stats.publishedCourses}</div>
+              <div className="text-xs text-slate-500">Published Courses</div>
+            </div>
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <ShieldCheck className="h-5 w-5 text-brand-600 mx-auto mb-1" />
+              <div className="text-xl font-extrabold text-slate-900">{stats.totalLessons}</div>
+              <div className="text-xs text-slate-500">Interactive Lessons</div>
+            </div>
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <Code2 className="h-5 w-5 text-brand-600 mx-auto mb-1" />
+              <div className="text-xl font-extrabold text-slate-900">{stats.totalExercises}</div>
+              <div className="text-xs text-slate-500">Coding Exercises</div>
+            </div>
+            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200">
+              <Award className="h-5 w-5 text-brand-600 mx-auto mb-1" />
+              <div className="text-xl font-extrabold text-slate-900">{stats.certificatesIssued}</div>
+              <div className="text-xs text-slate-500">Issued Certificates</div>
+            </div>
+          </div>
 
-          <div className="mt-8 flex justify-center gap-4">
-            {isAuthenticated ? (
-              <Link
-                to="/courses"
-                className="px-6 py-3 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl text-sm shadow transition-all flex items-center gap-2"
-              >
-                Explore Curriculum <ArrowRight className="h-4 w-4" />
-              </Link>
-            ) : settings.enable_registration ? (
-              <Link
-                to="/register"
-                className="px-6 py-3 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl text-sm shadow transition-all flex items-center gap-2"
-              >
-                Sign Up Free <ArrowRight className="h-4 w-4" />
-              </Link>
-            ) : (
-              <Link
-                to="/login"
-                className="px-6 py-3 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl text-sm shadow transition-all flex items-center gap-2"
-              >
-                Sign In <ArrowRight className="h-4 w-4" />
-              </Link>
-            )}
+          {settings.show_testimonials && settings.enable_course_reviews && recentReviews.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {recentReviews.slice(0, 3).map((rev) => (
+                <div key={rev.id} className="p-5 rounded-2xl border border-slate-200 bg-white">
+                  <div className="flex items-center gap-0.5 text-amber-500 mb-2">
+                    {[...Array(Number(rev.rating))].map((_, i) => (
+                      <Star key={i} className="h-3.5 w-3.5 fill-current" />
+                    ))}
+                  </div>
+                  <p className="text-xs text-slate-700 leading-relaxed">"{rev.comment}"</p>
+                  <div className="mt-3 text-[11px] font-semibold text-slate-900">
+                    {rev.user_name} ·{' '}
+                    <Link to={`/courses/${rev.course_id}`} className="text-brand-600 hover:underline">
+                      {rev.course_title}
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="rounded-3xl bg-slate-50 border border-slate-200 p-8 sm:p-10 text-center">
+            <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
+              {settings.cta_banner_title}
+            </h2>
+            <p className="text-sm text-slate-600 mt-2 max-w-xl mx-auto">
+              {settings.cta_banner_subtitle}
+            </p>
+            <div className="mt-6 flex justify-center gap-3">
+              {isAuthenticated ? (
+                <Link
+                  to="/dashboard"
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs transition-colors"
+                >
+                  Go to My Dashboard <ArrowRight className="h-4 w-4" />
+                </Link>
+              ) : settings.enable_registration ? (
+                <Link
+                  to="/register"
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-brand-600 hover:bg-brand-700 text-white font-semibold text-xs transition-colors"
+                >
+                  Sign Up for Free <ArrowRight className="h-4 w-4" />
+                </Link>
+              ) : (
+                <Link
+                  to="/courses"
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white font-semibold text-xs transition-colors"
+                >
+                  Browse Courses <ArrowRight className="h-4 w-4" />
+                </Link>
+              )}
+            </div>
           </div>
         </div>
       </section>
