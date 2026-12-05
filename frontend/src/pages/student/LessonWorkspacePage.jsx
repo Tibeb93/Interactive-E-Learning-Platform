@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   Play,
@@ -7,7 +7,6 @@ import {
   CheckCircle2,
   BookOpen,
   ChevronRight,
-  Terminal,
   Check,
   ArrowRight,
   ArrowLeft,
@@ -16,19 +15,44 @@ import {
   PanelLeft,
   X,
   Code2,
-  HelpCircle
+  HelpCircle,
+  Columns2,
+  Maximize2
 } from 'lucide-react';
 import MonacoCodeEditor from '../../components/editor/MonacoCodeEditor';
 import SandboxedIframe from '../../components/editor/SandboxedIframe';
 import ConsoleDrawer from '../../components/editor/ConsoleDrawer';
 import TestResultsDrawer from '../../components/editor/TestResultsDrawer';
 import MarkdownRenderer from '../../components/common/MarkdownRenderer';
+import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import api from '../../services/api';
+
+const EMPTY_CODE = { html: '', css: '', js: '' };
+
+function parseStarterCode(targetLesson) {
+  const rawStarter = targetLesson?.exercise?.starter_code || targetLesson?.starter_code;
+  if (!rawStarter) return { ...EMPTY_CODE };
+
+  try {
+    const parsed = typeof rawStarter === 'string' ? JSON.parse(rawStarter) : rawStarter;
+    if (parsed && typeof parsed === 'object') {
+      return {
+        html: typeof parsed.html === 'string' ? parsed.html : '',
+        css: typeof parsed.css === 'string' ? parsed.css : '',
+        js: typeof parsed.js === 'string' ? parsed.js : ''
+      };
+    }
+  } catch {
+    // Fall back safely if starter_code is malformed JSON
+  }
+  return { ...EMPTY_CODE };
+}
 
 export default function LessonWorkspacePage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
   const { toast } = useToast();
 
   const [lesson, setLesson] = useState(null);
@@ -44,9 +68,10 @@ export default function LessonWorkspacePage() {
   // Rendered Code State (updated on Run)
   const [renderedCode, setRenderedCode] = useState({ html: '', css: '', js: '' });
 
-  // Console Logs
+  // Console Logs & Editor Layout
   const [logs, setLogs] = useState([]);
-  const [showConsole, setShowConsole] = useState(true);
+  const [showConsole, setShowConsole] = useState(false);
+  const [viewMode, setViewMode] = useState('split');
 
   // Test Results
   const [testResults, setTestResults] = useState(null);
@@ -54,28 +79,24 @@ export default function LessonWorkspacePage() {
   const [completing, setCompleting] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
+
     async function loadLesson() {
       setLoading(true);
+      setLesson(null);
       setTestResults(null);
       setLogs([]);
+      setShowConsole(false);
 
       try {
         const res = await api.get(`/lessons/${id}`);
+        if (cancelled) return;
+
         if (res.data.success) {
           const l = res.data.data.lesson;
           setLesson(l);
 
-          let initialCode = { html: '', css: '', js: '' };
-          if (l.exercise && l.exercise.starter_code) {
-            initialCode = typeof l.exercise.starter_code === 'string'
-              ? JSON.parse(l.exercise.starter_code)
-              : l.exercise.starter_code;
-          } else if (l.starter_code) {
-            initialCode = typeof l.starter_code === 'string'
-              ? JSON.parse(l.starter_code)
-              : l.starter_code;
-          }
-
+          const initialCode = parseStarterCode(l);
           setCode(initialCode);
           setRenderedCode(initialCode);
 
@@ -89,37 +110,45 @@ export default function LessonWorkspacePage() {
           }
         }
       } catch (err) {
-        console.error('Failed to load lesson', err);
+        if (!cancelled) {
+          console.error('Failed to load lesson', err);
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
+
     loadLesson();
+    return () => {
+      cancelled = true;
+    };
   }, [id]);
 
   const handleRun = () => {
+    setLogs([]);
+    setShowConsole(false);
     setRenderedCode({ ...code });
   };
 
   const handleReset = () => {
     if (!lesson) return;
-    let initialCode = { html: '', css: '', js: '' };
-    if (lesson.exercise && lesson.exercise.starter_code) {
-      initialCode = typeof lesson.exercise.starter_code === 'string'
-        ? JSON.parse(lesson.exercise.starter_code)
-        : lesson.exercise.starter_code;
-    } else if (lesson.starter_code) {
-      initialCode = typeof lesson.starter_code === 'string'
-        ? JSON.parse(lesson.starter_code)
-        : lesson.starter_code;
-    }
+    const initialCode = parseStarterCode(lesson);
     setCode(initialCode);
     setRenderedCode(initialCode);
+    setLogs([]);
+    setShowConsole(false);
     setTestResults(null);
   };
 
   const handleSubmitExercise = async () => {
     if (!lesson?.exercise) return;
+    if (!isAuthenticated) {
+      toast.info('Please log in to submit exercises and save your progress.');
+      navigate('/login');
+      return;
+    }
     setSubmitting(true);
     setTestResults(null);
 
@@ -134,6 +163,7 @@ export default function LessonWorkspacePage() {
           setLesson((prev) => ({
             ...prev,
             is_completed: true,
+            exercise: prev.exercise ? { ...prev.exercise, user_passed: 1 } : prev.exercise,
             curriculum: prev.curriculum?.map((mod) => ({
               ...mod,
               lessons: mod.lessons?.map((item) =>
@@ -159,6 +189,11 @@ export default function LessonWorkspacePage() {
   };
 
   const handleComplete = async () => {
+    if (!isAuthenticated) {
+      toast.info('Please log in to mark lessons as completed.');
+      navigate('/login');
+      return;
+    }
     setCompleting(true);
     try {
       const res = await api.post(`/lessons/${id}/complete`);
@@ -184,12 +219,14 @@ export default function LessonWorkspacePage() {
   };
 
   const handleCodeChange = (newVal) => {
-    setCode((prev) => ({ ...prev, [activeTab]: newVal }));
+    const safeVal = typeof newVal === 'string' ? newVal : '';
+    setCode((prev) => ({ ...prev, [activeTab]: safeVal }));
   };
 
-  const handleLog = (logObj) => {
+  const handleLog = useCallback((logObj) => {
     setLogs((prev) => [...prev, logObj]);
-  };
+    setShowConsole(true);
+  }, []);
 
   if (loading) {
     return (
@@ -209,7 +246,7 @@ export default function LessonWorkspacePage() {
   }
 
   return (
-    <div className="flex-1 flex flex-col h-[calc(100vh-4rem)] overflow-hidden bg-slate-100 relative">
+    <div className="w-full min-h-[calc(100vh-4rem)] lg:h-[calc(100vh-4rem)] flex flex-col lg:overflow-hidden bg-slate-100 relative">
       {/* Top Workspace Header */}
       <div className="h-12 bg-white border-b border-slate-200 px-4 flex items-center justify-between shrink-0 shadow-sm z-10">
         <div className="flex items-center gap-2.5 overflow-hidden">
@@ -318,9 +355,9 @@ export default function LessonWorkspacePage() {
       )}
 
       {/* Main Split Grid */}
-      <div className="flex-1 flex flex-col lg:flex-row overflow-hidden">
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden">
         {/* Left Panel: Lesson Reader & Navigation */}
-        <div className="w-full lg:w-5/12 bg-white border-r border-slate-200 flex flex-col h-full overflow-hidden">
+        <div className="lg:col-span-5 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col h-full min-h-0 overflow-hidden">
           <div className="flex-1 overflow-y-auto p-6 space-y-6">
             <div>
               <span className="text-[11px] uppercase tracking-wider font-bold text-brand-600">{lesson.module_title}</span>
@@ -392,7 +429,7 @@ export default function LessonWorkspacePage() {
         </div>
 
         {/* Right Panel: Editor + Live Preview + Terminal */}
-        <div className="flex-1 flex flex-col h-full overflow-hidden bg-slate-900">
+        <div className="lg:col-span-7 flex flex-col min-h-[540px] lg:min-h-0 h-full overflow-hidden bg-slate-900">
           {/* Action Toolbar */}
           <div className="h-11 bg-slate-900 border-b border-slate-800 px-3 flex items-center justify-between shrink-0">
             {/* Language Tabs */}
@@ -418,6 +455,34 @@ export default function LessonWorkspacePage() {
 
             {/* Control Buttons */}
             <div className="flex items-center gap-2">
+              {/* Layout View Toggle: 50/50 Split vs Full Code Editor */}
+              <div className="hidden md:flex items-center bg-slate-800/80 rounded-lg p-0.5 border border-slate-700/70">
+                <button
+                  onClick={() => setViewMode('split')}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                    viewMode === 'split'
+                      ? 'bg-slate-700 text-white shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                  title="Half Split (Code + Preview)"
+                >
+                  <Columns2 className="h-3 w-3" />
+                  <span>Half</span>
+                </button>
+                <button
+                  onClick={() => setViewMode('editor')}
+                  className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium transition-colors ${
+                    viewMode === 'editor'
+                      ? 'bg-slate-700 text-white shadow-sm'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                  title="Full Code Editor"
+                >
+                  <Maximize2 className="h-3 w-3" />
+                  <span>Full</span>
+                </button>
+              </div>
+
               {/* Editor Theme Switcher */}
               <button
                 onClick={() => setEditorTheme((prev) => (prev === 'vs-dark' ? 'light' : 'vs-dark'))}
@@ -459,10 +524,20 @@ export default function LessonWorkspacePage() {
             </div>
           </div>
 
-          {/* Editor and Iframe Preview Split */}
-          <div className="flex-1 grid grid-cols-1 md:grid-cols-2 overflow-hidden">
+          {/* Editor and Iframe Preview Split / Full */}
+          <div
+            className={`flex-1 min-h-0 grid overflow-hidden ${
+              viewMode === 'split'
+                ? 'grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:grid-rows-[minmax(0,1fr)]'
+                : 'grid-cols-1 grid-rows-[minmax(0,1fr)]'
+            }`}
+          >
             {/* Monaco Code Editor */}
-            <div className="h-full border-r border-slate-800 overflow-hidden">
+            <div
+              className={`h-full min-h-0 min-w-0 overflow-hidden ${
+                viewMode === 'split' ? 'border-b md:border-b-0 md:border-r border-slate-800' : ''
+              }`}
+            >
               <MonacoCodeEditor
                 language={activeTab}
                 value={code[activeTab] || ''}
@@ -472,12 +547,18 @@ export default function LessonWorkspacePage() {
             </div>
 
             {/* Sandboxed Iframe Preview */}
-            <div className="h-full flex flex-col bg-white overflow-hidden">
-              <div className="h-6 bg-slate-100 border-b border-slate-200 px-3 flex items-center justify-between text-[11px] text-slate-500 font-medium">
+            <div
+              className={
+                viewMode === 'editor'
+                  ? 'hidden'
+                  : 'h-full min-h-0 min-w-0 flex flex-col bg-white overflow-hidden'
+              }
+            >
+              <div className="h-6 shrink-0 bg-slate-100 border-b border-slate-200 px-3 flex items-center justify-between text-[11px] text-slate-500 font-medium">
                 <span>Sandboxed Output Preview</span>
                 <span className="text-[10px] text-emerald-600 font-semibold">sandbox="allow-scripts"</span>
               </div>
-              <div className="flex-1 overflow-hidden">
+              <div className="flex-1 min-h-0 overflow-hidden">
                 <SandboxedIframe code={renderedCode} onLog={handleLog} />
               </div>
             </div>
@@ -485,13 +566,18 @@ export default function LessonWorkspacePage() {
 
           {/* Test Results Banner (If Evaluated) */}
           {testResults && (
-            <TestResultsDrawer results={testResults} onClose={() => setTestResults(null)} />
+            <div className="shrink-0 max-h-44 overflow-y-auto">
+              <TestResultsDrawer results={testResults} onClose={() => setTestResults(null)} />
+            </div>
           )}
 
-          {/* Terminal Console Output Drawer */}
-          {showConsole && (
-            <ConsoleDrawer logs={logs} onClear={() => setLogs([])} />
-          )}
+          {/* Terminal Console Output Drawer (Collapsible bottom bar so editor stretches to bottom) */}
+          <ConsoleDrawer
+            logs={logs}
+            onClear={() => setLogs([])}
+            isOpen={showConsole}
+            onToggle={() => setShowConsole((prev) => !prev)}
+          />
         </div>
       </div>
     </div>
