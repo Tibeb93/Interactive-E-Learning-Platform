@@ -90,14 +90,16 @@ export async function getCourseById(req, res, next) {
       [courseId]
     );
 
+    const currentUserId = req.user?.id || 0;
     for (const mod of modules) {
       const [lessons] = await pool.query(
         `SELECT id, title, position, 
-                (SELECT COUNT(*) FROM exercises WHERE lesson_id = lessons.id) AS has_exercise
+                (SELECT COUNT(*) FROM exercises WHERE lesson_id = lessons.id) AS has_exercise,
+                (SELECT COUNT(*) FROM lesson_progress WHERE user_id = ? AND lesson_id = lessons.id) AS is_completed
          FROM lessons 
          WHERE module_id = ? 
          ORDER BY position ASC`,
-        [mod.id]
+        [currentUserId, mod.id]
       );
       mod.lessons = lessons;
     }
@@ -116,10 +118,12 @@ export async function getCourseById(req, res, next) {
 
       if (enrollment.length > 0) {
         isEnrolled = true;
-        course.enrollment = enrollment[0];
-
         const progress = await calculateCourseProgress(req.user.id, courseId);
         progressPercentage = progress.progressPercent;
+        course.enrollment = {
+          ...enrollment[0],
+          next_incomplete_lesson_id: progress.nextIncompleteLessonId
+        };
       }
     }
 

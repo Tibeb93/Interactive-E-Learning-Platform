@@ -1,15 +1,37 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Play, Award, CheckCircle2, Clock, BookOpen, ExternalLink, HelpCircle, ArrowRight } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
+import { useToast } from '../../context/ToastContext';
 import api from '../../services/api';
 
 export default function StudentDashboard() {
   const { user } = useAuth();
   const { settings } = useSettings();
+  const { toast } = useToast();
+  const navigate = useNavigate();
   const [dashboard, setDashboard] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [claimingCourseId, setClaimingCourseId] = useState(null);
+
+  const handleClaimCertificate = async (courseId) => {
+    setClaimingCourseId(courseId);
+    try {
+      const res = await api.post(`/certificates/courses/${courseId}`);
+      if (res.data.success) {
+        toast.success('Certificate unlocked and verified!');
+        const code = res.data.data.certificateCode || res.data.data.certificate?.certificate_code;
+        if (code) {
+          navigate(`/verify/${code}`);
+        }
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not claim certificate yet.');
+    } finally {
+      setClaimingCourseId(null);
+    }
+  };
 
   useEffect(() => {
     async function loadDashboard() {
@@ -81,7 +103,14 @@ export default function StudentDashboard() {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {enrolled.map((item) => (
+            {enrolled.map((item) => {
+              const allLessonsDone = item.totalLessons > 0 && item.completedLessons >= item.totalLessons;
+              const allExercisesDone = item.completedExercises >= item.totalExercises;
+              const allCurriculumDone = allLessonsDone && allExercisesDone;
+              const quizPassed = Boolean(item.quizAttempt?.passed);
+              const resumeLessonId = item.nextIncompleteLessonId || item.last_lesson_id;
+
+              return (
               <div
                 key={item.enrollment_id}
                 className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm flex flex-col justify-between"
@@ -107,15 +136,25 @@ export default function StudentDashboard() {
                     </div>
 
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-                      <span>Lessons: {item.completedLessons}/{item.totalLessons}</span>
-                      <span>Exercises: {item.completedExercises}/{item.totalExercises}</span>
-                      <span>Quiz: {item.quizAttempt ? (item.quizAttempt.passed ? '✅ Passed' : '❌ Failed') : 'Pending'}</span>
+                      <span className={!allLessonsDone ? 'text-amber-700 font-semibold' : ''}>
+                        Lessons: {item.completedLessons}/{item.totalLessons}
+                      </span>
+                      <span className={!allExercisesDone ? 'text-amber-700 font-semibold' : ''}>
+                        Exercises: {item.completedExercises}/{item.totalExercises}
+                      </span>
+                      <span>Quiz: {item.quizAttempt ? (quizPassed ? '✅ Passed' : '❌ Failed') : 'Pending'}</span>
                     </div>
+
+                    {quizPassed && !allCurriculumDone && !item.certificate && (
+                      <p className="mt-2.5 text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5 font-medium">
+                        Quiz passed! Finish remaining {!allLessonsDone ? `lessons (${item.completedLessons}/${item.totalLessons})` : `exercises (${item.completedExercises}/${item.totalExercises})`} to unlock certificate.
+                      </p>
+                    )}
                   </div>
                 </div>
 
                 <div className="p-5 pt-0 border-t border-slate-100 mt-2 flex flex-col gap-2">
-                  {/* Action Button: Resume or Take Quiz or View Certificate */}
+                  {/* Action Button: View Certificate, Claim Certificate, Take Quiz, or Resume Incomplete Lesson */}
                   {item.certificate ? (
                     <Link
                       to={`/verify/${item.certificate.certificate_code}`}
@@ -123,7 +162,17 @@ export default function StudentDashboard() {
                     >
                       <Award className="h-4 w-4" /> View Certificate
                     </Link>
-                  ) : item.completedLessons >= item.totalLessons && item.totalLessons > 0 ? (
+                  ) : allCurriculumDone && quizPassed ? (
+                    <button
+                      type="button"
+                      onClick={() => handleClaimCertificate(item.course_id)}
+                      disabled={claimingCourseId === item.course_id}
+                      className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs text-center flex items-center justify-center gap-1.5 shadow-sm transition-all"
+                    >
+                      <Award className="h-4 w-4" />
+                      {claimingCourseId === item.course_id ? 'Issuing Certificate...' : 'Claim Certificate'}
+                    </button>
+                  ) : allCurriculumDone && !quizPassed ? (
                     <Link
                       to={`/courses/${item.course_id}/quiz`}
                       className="w-full py-2 bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold rounded-xl text-xs text-center flex items-center justify-center gap-1.5 shadow-sm transition-all"
@@ -132,15 +181,17 @@ export default function StudentDashboard() {
                     </Link>
                   ) : (
                     <Link
-                      to={item.last_lesson_id ? `/lessons/${item.last_lesson_id}` : `/courses/${item.course_id}`}
+                      to={resumeLessonId ? `/lessons/${resumeLessonId}` : `/courses/${item.course_id}`}
                       className="w-full py-2 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl text-xs text-center flex items-center justify-center gap-1.5 shadow-sm transition-all"
                     >
-                      <Play className="h-3.5 w-3.5 fill-current" /> Continue Learning
+                      <Play className="h-3.5 w-3.5 fill-current" />{' '}
+                      {item.nextIncompleteLessonId ? 'Finish Remaining Lesson' : 'Continue Learning'}
                     </Link>
                   )}
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

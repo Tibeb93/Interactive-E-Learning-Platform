@@ -46,8 +46,24 @@ export async function calculateCourseProgress(userId, courseId) {
      FROM quiz_attempts qa
      JOIN quizzes q ON qa.quiz_id = q.id
      WHERE q.course_id = ? AND qa.user_id = ?
-     ORDER BY qa.score DESC LIMIT 1`,
+     ORDER BY qa.passed DESC, qa.score DESC
+     LIMIT 1`,
     [courseId, userId]
+  );
+
+  // Find the first lesson that still needs lesson completion or a passing exercise
+  const [nextIncomplete] = await pool.query(
+    `SELECT l.id
+     FROM lessons l
+     JOIN course_modules m ON l.module_id = m.id
+     LEFT JOIN lesson_progress lp ON lp.lesson_id = l.id AND lp.user_id = ?
+     LEFT JOIN exercises e ON e.lesson_id = l.id
+     LEFT JOIN exercise_submissions es ON es.exercise_id = e.id AND es.user_id = ? AND es.passed = TRUE
+     WHERE m.course_id = ?
+       AND (lp.id IS NULL OR (e.id IS NOT NULL AND es.id IS NULL))
+     ORDER BY m.position ASC, l.position ASC
+     LIMIT 1`,
+    [userId, userId, courseId]
   );
 
   const totalLessons = totLessons[0].count;
@@ -71,6 +87,7 @@ export async function calculateCourseProgress(userId, courseId) {
     completedLessons,
     totalExercises,
     completedExercises,
+    nextIncompleteLessonId: nextIncomplete.length > 0 ? nextIncomplete[0].id : null,
     quizAttempt: quizAttempts.length > 0 ? quizAttempts[0] : null
   };
 }

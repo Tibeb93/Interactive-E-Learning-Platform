@@ -1,5 +1,6 @@
 import pool from '../config/db.js';
 import { sendSuccess, sendError } from '../utils/responseHandler.js';
+import { calculateCourseProgress } from '../services/progressService.js';
 
 // GET /api/quizzes/course/:courseId - Get quiz questions (hiding is_correct)
 export async function getQuizByCourseId(req, res, next) {
@@ -39,7 +40,27 @@ export async function getQuizByCourseId(req, res, next) {
 
     quiz.questions = questions;
 
-    return sendSuccess(res, { quiz }, 'Quiz details retrieved');
+    const progress = req.user ? await calculateCourseProgress(req.user.id, courseId) : null;
+    const [passedAttempts] = req.user
+      ? await pool.query(
+          `SELECT id, score, passed, finished_at
+           FROM quiz_attempts
+           WHERE quiz_id = ? AND user_id = ? AND passed = TRUE
+           ORDER BY score DESC
+           LIMIT 1`,
+          [quiz.id, req.user.id]
+        )
+      : [[]];
+
+    return sendSuccess(
+      res,
+      {
+        quiz,
+        progress,
+        passedAttempt: passedAttempts.length > 0 ? passedAttempts[0] : null
+      },
+      'Quiz details retrieved'
+    );
   } catch (error) {
     next(error);
   }

@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import pool from '../config/db.js';
@@ -150,6 +151,103 @@ export async function updateProfile(req, res, next) {
     );
 
     return sendSuccess(res, { user: updated[0] }, 'Profile updated successfully');
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function forgotPassword(req, res, next) {
+  try {
+    const { email } = req.body;
+    const normalizedEmail = typeof email === 'string' ? email.toLowerCase().trim() : '';
+
+    if (!normalizedEmail) {
+      return sendError(res, 'Email address is required', 400);
+    }
+
+    const [users] = await pool.query(
+      'SELECT id, name, email FROM users WHERE email = ?',
+      [normalizedEmail]
+    );
+
+    const responseData = {};
+
+    if (users.length > 0) {
+      const user = users[0];
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+
+      // Invalidate any prior unused reset tokens for this account
+      await pool.query(
+        'UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL',
+        [user.id]
+      );
+
+      await pool.query(
+        'INSERT INTO password_resets (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 30 MINUTE))',
+        [user.id, tokenHash]
+      );
+
+      const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+      const resetPath = `/reset-password?token=${rawToken}`;
+      console.log(`[Auth] Password reset link for ${user.email}: ${clientUrl}${resetPath}`);
+
+      if (process.env.NODE_ENV !== 'production') {
+        responseData.devResetUrl = resetPath;
+        responseData.devResetToken = rawToken;
+      }
+    }
+
+    return sendSuccess(
+      res,
+      responseData,
+      'If an account with that email exists, password reset instructions have been generated.'
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function resetPassword(req, res, next) {
+  try {
+    const { token, password } = req.body;
+    const cleanToken = typeof token === 'string' ? token.trim() : '';
+
+    if (!cleanToken) {
+      return sendError(res, 'Reset token is required', 400);
+    }
+
+    if (!password || password.length < 6) {
+      return sendError(res, 'Password must be at least 6 characters long', 400);
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(cleanToken).digest('hex');
+
+    const [resetRows] = await pool.query(
+      `SELECT id, user_id
+       FROM password_resets
+       WHERE token_hash = ? AND used_at IS NULL AND expires_at > NOW()
+       ORDER BY id DESC
+       LIMIT 1`,
+      [tokenHash]
+    );
+
+    if (resetRows.length === 0) {
+      return sendError(res, 'Invalid or expired password reset link. Please request a new one.', 400);
+    }
+
+    const { user_id: userId } = resetRows[0];
+    const saltRounds = Number(process.env.BCRYPT_SALT_ROUNDS) || 10;
+    const passwordHash = await bcrypt.hash(password, saltRounds);
+
+    await pool.query('UPDATE users SET password_hash = ? WHERE id = ?', [passwordHash, userId]);
+    await pool.query('UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL', [userId]);
+
+    return sendSuccess(
+      res,
+      {},
+      'Your password has been reset successfully. You can now log in.'
+    );
   } catch (error) {
     next(error);
   }

@@ -219,10 +219,14 @@ export default function CourseDetailsPage() {
 
           {isEnrolled ? (
             <Link
-              to={course.enrollment?.last_lesson_id ? `/lessons/${course.enrollment.last_lesson_id}` : `/courses/${id}`}
+              to={
+                course.enrollment?.next_incomplete_lesson_id || course.enrollment?.last_lesson_id
+                  ? `/lessons/${course.enrollment?.next_incomplete_lesson_id || course.enrollment?.last_lesson_id}`
+                  : `/courses/${id}`
+              }
               className="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-center shadow-sm flex items-center justify-center gap-2"
             >
-              <Play className="h-4 w-4" /> Resume Learning
+              <Play className="h-4 w-4" /> {course.enrollment?.next_incomplete_lesson_id ? 'Continue Incomplete Lesson' : 'Review Course'}
             </Link>
           ) : (
             <button
@@ -305,17 +309,25 @@ export default function CourseDetailsPage() {
                 {/* Accordion Content Body */}
                 {isExpanded && (
                   <div className="p-4 sm:p-5 pt-3 space-y-2 border-t border-slate-100 bg-white">
-                    {mod.lessons?.map((lesson, lIdx) => (
+                    {mod.lessons?.map((lesson, lIdx) => {
+                      const lessonDone = Number(lesson.is_completed) > 0;
+                      return (
                       <div
                         key={lesson.id}
-                        className="flex flex-col sm:flex-row sm:items-center justify-between p-3.5 rounded-xl border border-slate-200/80 hover:border-brand-200 hover:bg-slate-50/50 transition-colors gap-3"
+                        className={`flex flex-col sm:flex-row sm:items-center justify-between p-3.5 rounded-xl border transition-colors gap-3 ${
+                          isEnrolled && lessonDone
+                            ? 'border-emerald-200/80 bg-emerald-50/30 hover:bg-emerald-50/50'
+                            : 'border-slate-200/80 hover:border-brand-200 hover:bg-slate-50/50'
+                        }`}
                       >
                         <div className="flex items-center gap-3">
                           <span className="text-xs font-semibold text-slate-400 w-5">
                             {modIdx + 1}.{lIdx + 1}
                           </span>
-                          <div className="p-1.5 rounded-lg bg-slate-100 text-slate-600">
-                            {lesson.has_exercise > 0 ? (
+                          <div className={`p-1.5 rounded-lg ${isEnrolled && lessonDone ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>
+                            {isEnrolled && lessonDone ? (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                            ) : lesson.has_exercise > 0 ? (
                               <Code2 className="h-4 w-4 text-brand-600" />
                             ) : (
                               <FileText className="h-4 w-4 text-slate-500" />
@@ -335,6 +347,16 @@ export default function CourseDetailsPage() {
                                   Interactive Tutorial
                                 </span>
                               )}
+                              {isEnrolled && lessonDone && (
+                                <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[10px] font-bold rounded-md">
+                                  Completed
+                                </span>
+                              )}
+                              {isEnrolled && !lessonDone && (
+                                <span className="px-2 py-0.5 bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold rounded-md">
+                                  Remaining
+                                </span>
+                              )}
                             </div>
                           </div>
                         </div>
@@ -343,9 +365,13 @@ export default function CourseDetailsPage() {
                           {isEnrolled ? (
                             <Link
                               to={`/lessons/${lesson.id}`}
-                              className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg bg-brand-50 text-brand-700 hover:bg-brand-100 transition-colors"
+                              className={`inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-lg transition-colors ${
+                                lessonDone
+                                  ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
+                                  : 'bg-brand-50 text-brand-700 hover:bg-brand-100'
+                              }`}
                             >
-                              <Play className="h-3 w-3 fill-current" /> Start Lesson
+                              <Play className="h-3 w-3 fill-current" /> {lessonDone ? 'Review Lesson' : 'Complete Lesson'}
                             </Link>
                           ) : (
                             <span className="text-xs text-slate-400 font-medium">
@@ -354,7 +380,8 @@ export default function CourseDetailsPage() {
                           )}
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>

@@ -228,6 +228,17 @@ export default function LessonWorkspacePage() {
     setShowConsole(true);
   }, []);
 
+  const handleNavigateWithAutoComplete = async (targetPath) => {
+    if (isAuthenticated && lesson && !lesson.is_completed && !lesson.exercise) {
+      try {
+        await api.post(`/lessons/${id}/complete`);
+      } catch (err) {
+        console.error('Auto-complete on navigation failed', err);
+      }
+    }
+    navigate(targetPath);
+  };
+
   if (loading) {
     return (
       <div className="flex-1 flex items-center justify-center p-16">
@@ -245,6 +256,9 @@ export default function LessonWorkspacePage() {
     );
   }
 
+  const flatLessons = lesson.curriculum?.flatMap((mod) => mod.lessons || []) || [];
+  const completedLessonsCount = flatLessons.filter((item) => Number(item.is_completed) > 0).length;
+
   return (
     <div className="w-full min-h-[calc(100vh-4rem)] lg:h-[calc(100vh-4rem)] flex flex-col lg:overflow-hidden bg-slate-100 relative">
       {/* Top Workspace Header */}
@@ -261,6 +275,11 @@ export default function LessonWorkspacePage() {
           >
             <PanelLeft className="h-3.5 w-3.5" />
             <span className="hidden sm:inline">Syllabus</span>
+            {flatLessons.length > 0 && (
+              <span className="text-[10px] opacity-75">
+                ({completedLessonsCount}/{flatLessons.length})
+              </span>
+            )}
           </button>
 
           <Link to={`/courses/${lesson.course_id}`} className="text-xs font-semibold text-slate-500 hover:text-brand-600 truncate">
@@ -404,26 +423,29 @@ export default function LessonWorkspacePage() {
             )}
 
             {lesson.nextLessonId ? (
-              <Link
-                to={`/lessons/${lesson.nextLessonId}`}
+              <button
+                type="button"
+                onClick={() => handleNavigateWithAutoComplete(`/lessons/${lesson.nextLessonId}`)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
               >
                 Next Lesson <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+              </button>
             ) : lesson.hasQuiz ? (
-              <Link
-                to={`/courses/${lesson.course_id}/quiz`}
+              <button
+                type="button"
+                onClick={() => handleNavigateWithAutoComplete(`/courses/${lesson.course_id}/quiz`)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition-colors"
               >
                 <HelpCircle className="h-3.5 w-3.5" /> Start Final Quiz
-              </Link>
+              </button>
             ) : (
-              <Link
-                to="/dashboard"
+              <button
+                type="button"
+                onClick={() => handleNavigateWithAutoComplete('/dashboard')}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
               >
                 Dashboard <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
+              </button>
             )}
           </div>
         </div>
