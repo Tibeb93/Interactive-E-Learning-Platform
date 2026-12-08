@@ -33,6 +33,13 @@ export async function getLessonById(req, res, next) {
     );
     lesson.exercise = exercises.length > 0 ? exercises[0] : null;
 
+    // Fetch downloadable/reference materials attached to lesson
+    const [materials] = await pool.query(
+      `SELECT id, title, file_url, created_at FROM materials WHERE lesson_id = ? ORDER BY id ASC`,
+      [lessonId]
+    );
+    lesson.materials = materials;
+
     // Fetch full course curriculum for navigation sidebar
     const [modules] = await pool.query(
       `SELECT id, title, position FROM course_modules WHERE course_id = ? ORDER BY position ASC`,
@@ -113,6 +120,32 @@ export async function completeLesson(req, res, next) {
     );
 
     return sendSuccess(res, { completed: true }, 'Lesson marked as completed');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// POST /api/lessons/:id/report - Flag broken example or content issue for admin moderation
+export async function reportLessonContent(req, res, next) {
+  try {
+    const lessonId = req.params.id;
+    const { reason } = req.body;
+    if (!reason || !String(reason).trim()) {
+      return sendError(res, 'Please describe the issue with this lesson.', 400);
+    }
+
+    const [rows] = await pool.query(
+      `SELECT l.id, m.course_id FROM lessons l JOIN course_modules m ON l.module_id = m.id WHERE l.id = ?`,
+      [lessonId]
+    );
+    if (rows.length === 0) return sendError(res, 'Lesson not found', 404);
+
+    await pool.query(
+      `INSERT INTO content_reports (course_id, lesson_id, user_id, reason, status) VALUES (?, ?, ?, ?, 'open')`,
+      [rows[0].course_id, lessonId, req.user?.id || null, String(reason).trim().slice(0, 255)]
+    );
+
+    return sendSuccess(res, { reported: true }, 'Issue reported for administrator review', 201);
   } catch (error) {
     next(error);
   }

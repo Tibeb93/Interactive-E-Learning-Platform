@@ -5,7 +5,8 @@ import {
   getMe,
   updateProfile,
   forgotPassword,
-  resetPassword
+  resetPassword,
+  requestInstructorRole
 } from '../controllers/authController.js';
 import { authenticateToken } from '../middleware/authMiddleware.js';
 
@@ -15,6 +16,7 @@ router.post('/register', register);
 router.post('/login', login);
 router.post('/forgot-password', forgotPassword);
 router.post('/reset-password', resetPassword);
+router.post('/request-instructor', authenticateToken, requestInstructorRole);
 router.get('/me', authenticateToken, getMe);
 router.put('/profile', authenticateToken, updateProfile);
 

@@ -7,6 +7,8 @@
 
 SET FOREIGN_KEY_CHECKS = 0;
 
+DROP TABLE IF EXISTS content_reports;
+DROP TABLE IF EXISTS instructor_requests;
 DROP TABLE IF EXISTS platform_settings;
 DROP TABLE IF EXISTS course_reviews;
 DROP TABLE IF EXISTS certificates;
@@ -51,6 +53,7 @@ CREATE TABLE users (
     password_hash VARCHAR(255) NOT NULL,
     avatar_url VARCHAR(500) NULL,
     bio TEXT NULL,
+    status ENUM('active', 'inactive') NOT NULL DEFAULT 'active',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE RESTRICT
@@ -346,3 +349,38 @@ CREATE TABLE platform_settings (
     setting_type ENUM('text', 'textarea', 'boolean', 'number', 'url') NOT NULL DEFAULT 'text',
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- -----------------------------------------------------------------------------
+-- 21. INSTRUCTOR_REQUESTS (Role Elevation Applications)
+-- -----------------------------------------------------------------------------
+CREATE TABLE instructor_requests (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    expertise VARCHAR(200) NULL,
+    motivation TEXT NULL,
+    status ENUM('pending', 'approved', 'rejected') NOT NULL DEFAULT 'pending',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    reviewed_at DATETIME NULL,
+    CONSTRAINT fk_instructor_requests_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX idx_instructor_requests_status ON instructor_requests(status);
+
+-- -----------------------------------------------------------------------------
+-- 22. CONTENT_REPORTS (Lesson / Course Issue Moderation Queue)
+-- -----------------------------------------------------------------------------
+CREATE TABLE content_reports (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    course_id INT NOT NULL,
+    lesson_id INT NULL,
+    user_id INT NULL,
+    reason VARCHAR(255) NOT NULL,
+    status ENUM('open', 'resolved', 'dismissed') NOT NULL DEFAULT 'open',
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    resolved_at DATETIME NULL,
+    CONSTRAINT fk_reports_course FOREIGN KEY (course_id) REFERENCES courses(id) ON DELETE CASCADE,
+    CONSTRAINT fk_reports_lesson FOREIGN KEY (lesson_id) REFERENCES lessons(id) ON DELETE SET NULL,
+    CONSTRAINT fk_reports_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX idx_content_reports_status ON content_reports(status);

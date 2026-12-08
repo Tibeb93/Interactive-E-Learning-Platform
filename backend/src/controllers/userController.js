@@ -55,7 +55,7 @@ export async function getStudentDashboard(req, res, next) {
 
     // 3. Quiz Attempts History
     const [quizHistory] = await pool.query(
-      `SELECT qa.id, qa.score, qa.passed, qa.started_at, q.title AS quiz_title, crs.title AS course_title
+      `SELECT qa.id, qa.score, qa.passed, qa.started_at, q.title AS quiz_title, crs.title AS course_title, crs.id AS course_id
        FROM quiz_attempts qa
        JOIN quizzes q ON qa.quiz_id = q.id
        JOIN courses crs ON q.course_id = crs.id
@@ -64,10 +64,43 @@ export async function getStudentDashboard(req, res, next) {
       [userId]
     );
 
+    // 4. Recent Lessons & Summary Counts
+    const [recentLessons] = await pool.query(
+      `SELECT lp.lesson_id AS id, lp.completed_at, l.title AS lesson_title, crs.title AS course_title, crs.id AS course_id
+       FROM lesson_progress lp
+       JOIN lessons l ON lp.lesson_id = l.id
+       JOIN course_modules m ON l.module_id = m.id
+       JOIN courses crs ON m.course_id = crs.id
+       WHERE lp.user_id = ?
+       ORDER BY lp.completed_at DESC
+       LIMIT 6`,
+      [userId]
+    );
+
+    const [lessonCountRows] = await pool.query(
+      `SELECT COUNT(*) AS count FROM lesson_progress WHERE user_id = ?`,
+      [userId]
+    );
+    const [exerciseCountRows] = await pool.query(
+      `SELECT COUNT(DISTINCT exercise_id) AS count FROM exercise_submissions WHERE user_id = ? AND passed = TRUE`,
+      [userId]
+    );
+    const [quizPassedRows] = await pool.query(
+      `SELECT COUNT(DISTINCT quiz_id) AS count FROM quiz_attempts WHERE user_id = ? AND passed = TRUE`,
+      [userId]
+    );
+
     return sendSuccess(res, {
       enrolledCourses: coursesData,
       certificates,
-      quizHistory
+      quizHistory,
+      recentLessons,
+      stats: {
+        enrolledCourses: coursesData.length,
+        lessonsCompleted: lessonCountRows[0]?.count || 0,
+        exercisesPassed: exerciseCountRows[0]?.count || 0,
+        quizzesPassed: quizPassedRows[0]?.count || 0
+      }
     }, 'Student dashboard aggregated');
   } catch (error) {
     next(error);

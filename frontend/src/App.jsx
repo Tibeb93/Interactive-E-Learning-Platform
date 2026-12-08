@@ -1,5 +1,5 @@
 import React from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Navbar from './components/layout/Navbar';
 import Footer from './components/layout/Footer';
 import HomePage from './pages/public/HomePage';
@@ -19,9 +19,16 @@ import AdminDashboard from './pages/admin/AdminDashboard';
 import ProtectedRoute from './components/routing/ProtectedRoute';
 
 export default function App() {
+  const location = useLocation();
+  const isSidebarDashboard =
+    location.pathname.startsWith('/dashboard') ||
+    location.pathname.startsWith('/instructor') ||
+    location.pathname.startsWith('/admin');
+  const isLessonWorkspace = location.pathname.startsWith('/lessons/');
+
   return (
-    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900">
-      <Navbar />
+    <div className="min-h-screen flex flex-col bg-[#f8f9fc] text-slate-900">
+      {!isSidebarDashboard && <Navbar />}
       <main className="flex-1 flex flex-col">
         <Routes>
           <Route path="/" element={<HomePage />} />
@@ -62,7 +69,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
-      <Footer />
+      {!isSidebarDashboard && !isLessonWorkspace && <Footer />}
     </div>
   );
 }

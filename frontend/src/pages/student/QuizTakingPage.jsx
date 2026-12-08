@@ -240,11 +240,10 @@ export default function QuizTakingPage() {
                   <button
                     key={opt.id}
                     onClick={() => handleSelectOption(q.id, opt.id)}
-                    className={`w-full text-left p-3.5 rounded-2xl border text-sm font-medium transition-all flex items-center justify-between ${
-                      isSelected
-                        ? 'border-brand-600 bg-brand-50/60 text-brand-900 shadow-sm'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
+                    className={`w-full text-left p-3.5 rounded-2xl border text-sm font-medium transition-all flex items-center justify-between ${isSelected
+                      ? 'border-brand-600 bg-brand-50/60 text-brand-900 shadow-sm'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
                   >
                     <span>{opt.label}</span>
                     <span className={`h-4 w-4 rounded-full border flex items-center justify-center ${isSelected ? 'border-brand-600 bg-brand-600' : 'border-slate-300'}`}>

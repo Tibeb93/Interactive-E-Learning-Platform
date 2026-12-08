@@ -14,7 +14,10 @@ import {
   deleteExercise,
   upsertCourseQuiz,
   addQuizQuestion,
-  deleteQuizQuestion
+  deleteQuizQuestion,
+  createLessonMaterial,
+  deleteLessonMaterial,
+  getInstructorStudentResults
 } from '../controllers/instructorController.js';
 import { authenticateToken } from '../middleware/authMiddleware.js';
 import { requireRole } from '../middleware/roleMiddleware.js';
@@ -49,5 +52,10 @@ router.delete('/exercises/:exerciseId', deleteExercise);
 router.put('/courses/:id/quiz', upsertCourseQuiz);
 router.post('/quizzes/:quizId/questions', addQuizQuestion);
 router.delete('/questions/:questionId', deleteQuizQuestion);
+
+// Materials & Student Results
+router.post('/lessons/:lessonId/materials', createLessonMaterial);
+router.delete('/materials/:materialId', deleteLessonMaterial);
+router.get('/results', getInstructorStudentResults);
 
 export default router;

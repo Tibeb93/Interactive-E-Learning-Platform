@@ -45,8 +45,8 @@ export function AuthProvider({ children }) {
     return { success: false, error: res.data.error };
   };
 
-  const register = async (name, email, password) => {
-    const res = await api.post('/auth/register', { name, email, password });
+  const register = async (name, email, password, options = {}) => {
+    const res = await api.post('/auth/register', { name, email, password, ...options });
     if (res.data.success) {
       const { user, token } = res.data.data;
       localStorage.setItem('token', token);

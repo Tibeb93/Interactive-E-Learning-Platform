@@ -17,7 +17,7 @@ export async function authenticateToken(req, res, next) {
     const decoded = jwt.verify(token, secret);
 
     const [rows] = await pool.query(
-      `SELECT u.id, u.name, u.email, u.avatar_url, u.role_id, r.name AS role 
+      `SELECT u.id, u.name, u.email, u.avatar_url, u.status, u.role_id, r.name AS role 
        FROM users u 
        JOIN roles r ON u.role_id = r.id 
        WHERE u.id = ?`,
@@ -26,6 +26,10 @@ export async function authenticateToken(req, res, next) {
 
     if (rows.length === 0) {
       return sendError(res, 'User session no longer valid', 401);
+    }
+
+    if (rows[0].status === 'inactive') {
+      return sendError(res, 'Your account has been deactivated. Contact an administrator.', 403);
     }
 
     req.user = rows[0];
@@ -53,14 +57,14 @@ export async function optionalAuth(req, res, next) {
     const decoded = jwt.verify(token, secret);
 
     const [rows] = await pool.query(
-      `SELECT u.id, u.name, u.email, u.avatar_url, u.role_id, r.name AS role 
+      `SELECT u.id, u.name, u.email, u.avatar_url, u.status, u.role_id, r.name AS role 
        FROM users u 
        JOIN roles r ON u.role_id = r.id 
        WHERE u.id = ?`,
       [decoded.userId]
     );
 
-    if (rows.length > 0) {
+    if (rows.length > 0 && rows[0].status !== 'inactive') {
       req.user = rows[0];
     }
   } catch {

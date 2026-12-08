@@ -17,7 +17,10 @@ import {
   Code2,
   HelpCircle,
   Columns2,
-  Maximize2
+  Maximize2,
+  Paperclip,
+  Flag,
+  ExternalLink
 } from 'lucide-react';
 import MonacoCodeEditor from '../../components/editor/MonacoCodeEditor';
 import SandboxedIframe from '../../components/editor/SandboxedIframe';
@@ -77,6 +80,11 @@ export default function LessonWorkspacePage() {
   const [testResults, setTestResults] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [completing, setCompleting] = useState(false);
+
+  // Report Content Modal/Inline State
+  const [showReportForm, setShowReportForm] = useState(false);
+  const [reportReason, setReportReason] = useState('');
+  const [reporting, setReporting] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -237,6 +245,24 @@ export default function LessonWorkspacePage() {
       }
     }
     navigate(targetPath);
+  };
+
+  const handleReportSubmit = async (e) => {
+    e.preventDefault();
+    if (!reportReason.trim()) return;
+    setReporting(true);
+    try {
+      const res = await api.post(`/lessons/${id}/report`, { reason: reportReason.trim() });
+      if (res.data.success) {
+        toast.success('Thank you! Issue reported for admin review.');
+        setReportReason('');
+        setShowReportForm(false);
+      }
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Could not submit report.');
+    } finally {
+      setReporting(false);
+    }
   };
 
   if (loading) {
@@ -402,6 +428,70 @@ export default function LessonWorkspacePage() {
                 <MarkdownRenderer content={lesson.exercise.instructions} compact />
               </div>
             )}
+
+            {/* Attached Lesson Reference Materials */}
+            {lesson.materials?.length > 0 && (
+              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-2.5">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                  <Paperclip className="h-3.5 w-3.5 text-brand-600" /> Lesson Materials
+                </div>
+                <div className="space-y-1.5">
+                  {lesson.materials.map((mat) => (
+                    <a
+                      key={mat.id}
+                      href={mat.file_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:border-brand-300 text-xs font-semibold text-slate-700 hover:text-brand-700 transition-colors"
+                    >
+                      <span className="truncate">{mat.title}</span>
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Report Content Issue */}
+            <div className="pt-2 border-t border-slate-100">
+              {!showReportForm ? (
+                <button
+                  type="button"
+                  onClick={() => setShowReportForm(true)}
+                  className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400 hover:text-slate-600 transition-colors"
+                >
+                  <Flag className="h-3 w-3" /> Report broken code or typo
+                </button>
+              ) : (
+                <form onSubmit={handleReportSubmit} className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                  <label className="block text-[11px] font-bold text-slate-700">Describe the lesson issue</label>
+                  <input
+                    type="text"
+                    required
+                    value={reportReason}
+                    onChange={(e) => setReportReason(e.target.value)}
+                    placeholder="e.g. broken code example or outdated explanation"
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                  />
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowReportForm(false)}
+                      className="px-2.5 py-1 text-[11px] font-semibold text-slate-500"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={reporting}
+                      className="px-3 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-semibold"
+                    >
+                      {reporting ? 'Sending...' : 'Submit Report'}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
           </div>
 
           {/* Bottom Prev / Next / Quiz Navigation */}

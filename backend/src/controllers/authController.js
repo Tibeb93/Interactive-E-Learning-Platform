@@ -19,7 +19,7 @@ export async function register(req, res, next) {
       return sendError(res, 'Public registration is currently closed by the administrator.', 403);
     }
 
-    const { name, email, password } = req.body;
+    const { name, email, password, requestInstructor = false, expertise = '' } = req.body;
 
     if (!name || !email || !password) {
       return sendError(res, 'Name, email, and password are required', 400);
@@ -50,6 +50,13 @@ export async function register(req, res, next) {
     );
 
     const newUserId = result.insertId;
+    if (requestInstructor) {
+      await pool.query(
+        `INSERT INTO instructor_requests (user_id, expertise, status) VALUES (?, ?, 'pending')`,
+        [newUserId, String(expertise || '').trim() || 'Web Development']
+      );
+    }
+
     const token = generateToken(newUserId, 'student');
 
     return sendSuccess(
@@ -60,11 +67,15 @@ export async function register(req, res, next) {
           name: name.trim(),
           email: email.toLowerCase().trim(),
           role: 'student',
-          avatar_url: null
+          status: 'active',
+          avatar_url: null,
+          instructorRequestPending: Boolean(requestInstructor)
         },
         token
       },
-      'User registered successfully',
+      requestInstructor
+        ? 'Account created and instructor request sent for administrator review'
+        : 'User registered successfully',
       201
     );
   } catch (error) {
@@ -82,7 +93,7 @@ export async function login(req, res, next) {
 
     // Query user by email with role
     const [rows] = await pool.query(
-      `SELECT u.id, u.name, u.email, u.password_hash, u.avatar_url, u.bio, r.name AS role
+      `SELECT u.id, u.name, u.email, u.password_hash, u.avatar_url, u.bio, u.status, r.name AS role
        FROM users u
        JOIN roles r ON u.role_id = r.id
        WHERE u.email = ?`,
@@ -94,6 +105,10 @@ export async function login(req, res, next) {
     }
 
     const user = rows[0];
+
+    if (user.status === 'inactive') {
+      return sendError(res, 'This account has been deactivated by an administrator.', 403);
+    }
 
     // Verify password hash
     const isMatch = await bcrypt.compare(password, user.password_hash);
@@ -112,6 +127,7 @@ export async function login(req, res, next) {
           name: user.name,
           email: user.email,
           role: user.role,
+          status: user.status || 'active',
           avatar_url: user.avatar_url,
           bio: user.bio
         },
@@ -124,8 +140,52 @@ export async function login(req, res, next) {
   }
 }
 
-export async function getMe(req, res) {
-  return sendSuccess(res, { user: req.user }, 'Current user profile retrieved');
+export async function requestInstructorRole(req, res, next) {
+  try {
+    const userId = req.user.id;
+    if (req.user.role === 'instructor' || req.user.role === 'admin') {
+      return sendError(res, 'Your account already has elevated instructor permissions', 400);
+    }
+
+    const [existing] = await pool.query(
+      `SELECT id FROM instructor_requests WHERE user_id = ? AND status = 'pending' LIMIT 1`,
+      [userId]
+    );
+    if (existing.length > 0) {
+      return sendError(res, 'You already have a pending instructor request awaiting review', 400);
+    }
+
+    const { expertise = '', motivation = '' } = req.body;
+    await pool.query(
+      `INSERT INTO instructor_requests (user_id, expertise, motivation, status) VALUES (?, ?, ?, 'pending')`,
+      [userId, String(expertise || '').trim() || 'Web Development', String(motivation || '').trim() || null]
+    );
+
+    return sendSuccess(res, { status: 'pending' }, 'Instructor access request submitted', 201);
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function getMe(req, res, next) {
+  try {
+    const [reqRows] = await pool.query(
+      `SELECT status, expertise, created_at FROM instructor_requests WHERE user_id = ? ORDER BY id DESC LIMIT 1`,
+      [req.user.id]
+    );
+    return sendSuccess(
+      res,
+      {
+        user: {
+          ...req.user,
+          instructorRequest: reqRows.length > 0 ? reqRows[0] : null
+        }
+      },
+      'Current user profile retrieved'
+    );
+  } catch (error) {
+    next(error);
+  }
 }
 
 export async function updateProfile(req, res, next) {

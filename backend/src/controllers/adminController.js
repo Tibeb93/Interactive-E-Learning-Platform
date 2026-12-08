@@ -51,6 +51,44 @@ export async function getAdminStats(req, res, next) {
       `SELECT COUNT(*) AS total_certificates FROM certificates`
     );
 
+    const [lessonStats] = await pool.query(`SELECT COUNT(*) AS total_lessons FROM lessons`);
+    const [pendingReqStats] = await pool.query(
+      `SELECT COUNT(*) AS count FROM instructor_requests WHERE status = 'pending'`
+    );
+    const [openRepStats] = await pool.query(
+      `SELECT COUNT(*) AS count FROM content_reports WHERE status = 'open'`
+    );
+
+    // Build last 6 months activity series for chart
+    const [monthlyUsers] = await pool.query(
+      `SELECT DATE_FORMAT(created_at, '%Y-%m') AS ym, COUNT(*) AS count
+       FROM users
+       WHERE created_at >= DATE_SUB(CURDATE(), INTERVAL 6 MONTH)
+       GROUP BY ym`
+    );
+    const [monthlyEnrolls] = await pool.query(
+      `SELECT DATE_FORMAT(enrolled_at, '%Y-%m') AS ym, COUNT(*) AS count
+       FROM enrollments
+       WHERE enrolled_at >= DATE_SUB(CURDATE(), INTERVAL 6 MONTH)
+       GROUP BY ym`
+    );
+
+    const userMap = Object.fromEntries(monthlyUsers.map((r) => [r.ym, Number(r.count)]));
+    const enrollMap = Object.fromEntries(monthlyEnrolls.map((r) => [r.ym, Number(r.count)]));
+    const monthlyActivity = [];
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const now = new Date();
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      monthlyActivity.push({
+        ym,
+        label: monthNames[d.getMonth()],
+        newUsers: userMap[ym] || 0,
+        enrollments: enrollMap[ym] || 0
+      });
+    }
+
     const [recentActivity] = await pool.query(
       `SELECT c.certificate_code, c.issued_at, u.name AS student_name, crs.title AS course_title
        FROM certificates c
@@ -63,9 +101,13 @@ export async function getAdminStats(req, res, next) {
     return sendSuccess(res, {
       users: userCounts,
       courses: courseStats[0],
+      lessonsCount: lessonStats[0]?.total_lessons || 0,
+      pendingRequestsCount: pendingReqStats[0]?.count || 0,
+      openReportsCount: openRepStats[0]?.count || 0,
       enrollments: enrollmentStats[0].total_enrollments,
       exercises: exerciseStats[0],
       certificates: certificateStats[0].total_certificates,
+      monthlyActivity,
       recentCertificates: recentActivity
     }, 'Admin statistics retrieved');
   } catch (error) {
@@ -77,9 +119,10 @@ export async function getAdminStats(req, res, next) {
 export async function getAdminUsers(req, res, next) {
   try {
     const [users] = await pool.query(
-      `SELECT u.id, u.name, u.email, u.avatar_url, u.bio, u.role_id, r.name AS role, u.created_at,
+      `SELECT u.id, u.name, u.email, u.avatar_url, u.bio, u.status, u.role_id, r.name AS role, u.created_at,
               (SELECT COUNT(*) FROM enrollments WHERE user_id = u.id) AS enrollments_count,
-              (SELECT COUNT(*) FROM certificates c JOIN enrollments e ON c.enrollment_id = e.id WHERE e.user_id = u.id) AS certificates_count
+              (SELECT COUNT(*) FROM certificates c JOIN enrollments e ON c.enrollment_id = e.id WHERE e.user_id = u.id) AS certificates_count,
+              (SELECT status FROM instructor_requests WHERE user_id = u.id ORDER BY id DESC LIMIT 1) AS instructor_request_status
        FROM users u
        JOIN roles r ON u.role_id = r.id
        ORDER BY u.created_at DESC`
@@ -531,6 +574,117 @@ export async function deleteAdminCategory(req, res, next) {
 
     await pool.query(`DELETE FROM categories WHERE id = ?`, [req.params.id]);
     return sendSuccess(res, { deleted: true }, 'Category deleted');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// PATCH /api/admin/users/:id/status - Activate or deactivate user account
+export async function updateUserStatus(req, res, next) {
+  try {
+    const targetUserId = Number(req.params.id);
+    const { status } = req.body;
+    if (!['active', 'inactive'].includes(status)) {
+      return sendError(res, 'Valid status required: active or inactive', 400);
+    }
+    if (targetUserId === req.user.id && status === 'inactive') {
+      return sendError(res, 'You cannot deactivate your own active administrator account', 400);
+    }
+
+    await pool.query('UPDATE users SET status = ? WHERE id = ?', [status, targetUserId]);
+    return sendSuccess(res, { userId: targetUserId, status }, `User account marked as ${status}`);
+  } catch (error) {
+    next(error);
+  }
+}
+
+// GET /api/admin/instructor-requests - Pending & historical instructor elevation requests
+export async function getInstructorRequests(req, res, next) {
+  try {
+    const [requests] = await pool.query(
+      `SELECT ir.id, ir.user_id, ir.expertise, ir.motivation, ir.status, ir.created_at, ir.reviewed_at,
+              u.name, u.email, r.name AS user_role
+       FROM instructor_requests ir
+       JOIN users u ON ir.user_id = u.id
+       JOIN roles r ON u.role_id = r.id
+       ORDER BY FIELD(ir.status, 'pending', 'approved', 'rejected'), ir.created_at DESC`
+    );
+    return sendSuccess(res, { requests }, 'Instructor requests retrieved');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// PATCH /api/admin/instructor-requests/:id - Approve or reject an instructor request
+export async function reviewInstructorRequest(req, res, next) {
+  try {
+    const { action } = req.body; // 'approve' | 'reject'
+    if (!['approve', 'reject'].includes(action)) {
+      return sendError(res, 'Valid action required: approve or reject', 400);
+    }
+
+    const [rows] = await pool.query(`SELECT * FROM instructor_requests WHERE id = ?`, [req.params.id]);
+    if (rows.length === 0) return sendError(res, 'Instructor request not found', 404);
+    const request = rows[0];
+
+    const nextStatus = action === 'approve' ? 'approved' : 'rejected';
+    await pool.query(
+      `UPDATE instructor_requests SET status = ?, reviewed_at = NOW() WHERE id = ?`,
+      [nextStatus, request.id]
+    );
+
+    if (action === 'approve') {
+      const [roleRows] = await pool.query(`SELECT id FROM roles WHERE name = 'instructor'`);
+      if (roleRows.length > 0) {
+        await pool.query(`UPDATE users SET role_id = ?, status = 'active' WHERE id = ?`, [
+          roleRows[0].id,
+          request.user_id
+        ]);
+      }
+    }
+
+    return sendSuccess(
+      res,
+      { requestId: request.id, status: nextStatus, userId: request.user_id },
+      action === 'approve' ? 'Instructor request approved and user promoted' : 'Instructor request rejected'
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+// GET /api/admin/reports - Moderation queue of flagged lessons/courses
+export async function getContentReports(req, res, next) {
+  try {
+    const [reports] = await pool.query(
+      `SELECT cr.id, cr.course_id, cr.lesson_id, cr.reason, cr.status, cr.created_at, cr.resolved_at,
+              c.title AS course_title, l.title AS lesson_title, u.name AS reporter_name
+       FROM content_reports cr
+       JOIN courses c ON cr.course_id = c.id
+       LEFT JOIN lessons l ON cr.lesson_id = l.id
+       LEFT JOIN users u ON cr.user_id = u.id
+       ORDER BY FIELD(cr.status, 'open', 'resolved', 'dismissed'), cr.created_at DESC`
+    );
+    return sendSuccess(res, { reports }, 'Content reports retrieved');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// PATCH /api/admin/reports/:id - Resolve or dismiss a content report
+export async function updateContentReportStatus(req, res, next) {
+  try {
+    const { status } = req.body; // 'resolved' | 'dismissed' | 'open'
+    if (!['open', 'resolved', 'dismissed'].includes(status)) {
+      return sendError(res, 'Invalid status', 400);
+    }
+
+    await pool.query(
+      `UPDATE content_reports SET status = ?, resolved_at = ${status === 'open' ? 'NULL' : 'NOW()'} WHERE id = ?`,
+      [status, req.params.id]
+    );
+
+    return sendSuccess(res, { reportId: Number(req.params.id), status }, `Report marked as ${status}`);
   } catch (error) {
     next(error);
   }

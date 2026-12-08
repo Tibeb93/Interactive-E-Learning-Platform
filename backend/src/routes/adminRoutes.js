@@ -6,6 +6,11 @@ import {
   updateAdminUser,
   deleteAdminUser,
   updateUserRole,
+  updateUserStatus,
+  getInstructorRequests,
+  reviewInstructorRequest,
+  getContentReports,
+  updateContentReportStatus,
   getAdminCertificates,
   getAdminCourses,
   updateAdminCourse,
@@ -35,6 +40,15 @@ router.post('/users', createAdminUser);
 router.put('/users/:id', updateAdminUser);
 router.delete('/users/:id', deleteAdminUser);
 router.patch('/users/:id/role', updateUserRole);
+router.patch('/users/:id/status', updateUserStatus);
+
+// Instructor Role Requests
+router.get('/instructor-requests', getInstructorRequests);
+router.patch('/instructor-requests/:id', reviewInstructorRequest);
+
+// Content Moderation Reports
+router.get('/reports', getContentReports);
+router.patch('/reports/:id', updateContentReportStatus);
 
 // Course Governance & Thumbnail Uploads
 router.get('/courses', getAdminCourses);

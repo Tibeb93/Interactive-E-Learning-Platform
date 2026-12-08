@@ -1,5 +1,6 @@
 import pool from '../config/db.js';
 import { sendSuccess, sendError } from '../utils/responseHandler.js';
+import { calculateCourseProgress } from '../services/progressService.js';
 
 function slugify(text) {
   return String(text || '')
@@ -40,7 +41,57 @@ export async function getInstructorCourses(req, res, next) {
 
     const [courses] = await pool.query(query, isAdmin ? [] : [req.user.id]);
 
-    return sendSuccess(res, { courses, categories }, 'Instructor courses retrieved');
+    // Compute per-course average progress across enrolled learners
+    for (const c of courses) {
+      const [enrollees] = await pool.query(`SELECT user_id FROM enrollments WHERE course_id = ?`, [c.id]);
+      if (enrollees.length === 0) {
+        c.avg_progress = 0;
+      } else {
+        let total = 0;
+        for (const row of enrollees) {
+          const p = await calculateCourseProgress(row.user_id, c.id);
+          total += p.progressPercent;
+        }
+        c.avg_progress = Math.round(total / enrollees.length);
+      }
+    }
+
+    const [avgQuizRows] = await pool.query(
+      `SELECT ROUND(AVG(qa.score)) AS avg_score
+       FROM quiz_attempts qa
+       JOIN quizzes q ON qa.quiz_id = q.id
+       JOIN courses c ON q.course_id = c.id
+       ${isAdmin ? '' : 'WHERE c.instructor_id = ?'}`,
+      isAdmin ? [] : [req.user.id]
+    );
+
+    const [recentSubmissions] = await pool.query(
+      `SELECT es.id, es.passed, es.submitted_at, u.name AS student_name,
+              l.title AS lesson_title, c.title AS course_title, c.id AS course_id
+       FROM exercise_submissions es
+       JOIN exercises e ON es.exercise_id = e.id
+       JOIN lessons l ON e.lesson_id = l.id
+       JOIN course_modules m ON l.module_id = m.id
+       JOIN courses c ON m.course_id = c.id
+       JOIN users u ON es.user_id = u.id
+       ${isAdmin ? '' : 'WHERE c.instructor_id = ?'}
+       ORDER BY es.submitted_at DESC
+       LIMIT 8`,
+      isAdmin ? [] : [req.user.id]
+    );
+
+    return sendSuccess(
+      res,
+      {
+        courses,
+        categories,
+        overview: {
+          averageQuizScore: Number(avgQuizRows[0]?.avg_score || 0),
+          recentSubmissions
+        }
+      },
+      'Instructor courses retrieved'
+    );
   } catch (error) {
     next(error);
   }
@@ -70,6 +121,11 @@ export async function getInstructorCourseDetail(req, res, next) {
           [lesson.id]
         );
         lesson.exercise = exercises.length > 0 ? exercises[0] : null;
+        const [materials] = await pool.query(
+          `SELECT * FROM materials WHERE lesson_id = ? ORDER BY id ASC`,
+          [lesson.id]
+        );
+        lesson.materials = materials;
       }
       mod.lessons = lessons;
     }
@@ -476,6 +532,95 @@ export async function deleteQuizQuestion(req, res, next) {
 
     await pool.query(`DELETE FROM questions WHERE id = ?`, [rows[0].id]);
     return sendSuccess(res, { deleted: true }, 'Question deleted');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// POST /api/instructor/lessons/:lessonId/materials - Attach study file/link to lesson
+export async function createLessonMaterial(req, res, next) {
+  try {
+    const [lRows] = await pool.query(
+      `SELECT l.id, m.course_id FROM lessons l JOIN course_modules m ON l.module_id = m.id WHERE l.id = ?`,
+      [req.params.lessonId]
+    );
+    if (lRows.length === 0) return sendError(res, 'Lesson not found', 404);
+
+    const access = await verifyCourseAccess(lRows[0].course_id, req.user);
+    if (access.error) return sendError(res, access.error, access.status);
+
+    const { title, file_url } = req.body;
+    if (!title?.trim() || !file_url?.trim()) {
+      return sendError(res, 'Material title and file URL are required', 400);
+    }
+
+    const [result] = await pool.query(
+      `INSERT INTO materials (lesson_id, title, file_url) VALUES (?, ?, ?)`,
+      [lRows[0].id, title.trim(), file_url.trim()]
+    );
+    const [rows] = await pool.query(`SELECT * FROM materials WHERE id = ?`, [result.insertId]);
+    return sendSuccess(res, { material: rows[0] }, 'Material attached to lesson', 201);
+  } catch (error) {
+    next(error);
+  }
+}
+
+// DELETE /api/instructor/materials/:materialId
+export async function deleteLessonMaterial(req, res, next) {
+  try {
+    const [rows] = await pool.query(
+      `SELECT mat.id, m.course_id
+       FROM materials mat
+       JOIN lessons l ON mat.lesson_id = l.id
+       JOIN course_modules m ON l.module_id = m.id
+       WHERE mat.id = ?`,
+      [req.params.materialId]
+    );
+    if (rows.length === 0) return sendError(res, 'Material not found', 404);
+
+    const access = await verifyCourseAccess(rows[0].course_id, req.user);
+    if (access.error) return sendError(res, access.error, access.status);
+
+    await pool.query(`DELETE FROM materials WHERE id = ?`, [rows[0].id]);
+    return sendSuccess(res, { deleted: true }, 'Material removed');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// GET /api/instructor/results - Student exercise & quiz results across instructor's courses
+export async function getInstructorStudentResults(req, res, next) {
+  try {
+    const isAdmin = req.user.role === 'admin';
+    const [submissions] = await pool.query(
+      `SELECT es.id, es.passed, es.submitted_at, u.name AS student_name, u.email AS student_email,
+              l.title AS lesson_title, c.title AS course_title
+       FROM exercise_submissions es
+       JOIN exercises e ON es.exercise_id = e.id
+       JOIN lessons l ON e.lesson_id = l.id
+       JOIN course_modules m ON l.module_id = m.id
+       JOIN courses c ON m.course_id = c.id
+       JOIN users u ON es.user_id = u.id
+       ${isAdmin ? '' : 'WHERE c.instructor_id = ?'}
+       ORDER BY es.submitted_at DESC
+       LIMIT 30`,
+      isAdmin ? [] : [req.user.id]
+    );
+
+    const [quizAttempts] = await pool.query(
+      `SELECT qa.id, qa.score, qa.passed, qa.started_at, u.name AS student_name,
+              q.title AS quiz_title, c.title AS course_title
+       FROM quiz_attempts qa
+       JOIN quizzes q ON qa.quiz_id = q.id
+       JOIN courses c ON q.course_id = c.id
+       JOIN users u ON qa.user_id = u.id
+       ${isAdmin ? '' : 'WHERE c.instructor_id = ?'}
+       ORDER BY qa.started_at DESC
+       LIMIT 30`,
+      isAdmin ? [] : [req.user.id]
+    );
+
+    return sendSuccess(res, { submissions, quizAttempts }, 'Student results retrieved');
   } catch (error) {
     next(error);
   }
