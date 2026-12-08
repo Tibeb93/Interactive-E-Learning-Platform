@@ -170,10 +170,10 @@ export default function HomePage() {
               {(categories.length > 0
                 ? categories
                 : [
-                    { id: 1, name: 'HTML', slug: 'html' },
-                    { id: 2, name: 'CSS', slug: 'css' },
-                    { id: 3, name: 'JavaScript', slug: 'javascript' }
-                  ]
+                  { id: 1, name: 'HTML', slug: 'html' },
+                  { id: 2, name: 'CSS', slug: 'css' },
+                  { id: 3, name: 'JavaScript', slug: 'javascript' }
+                ]
               ).map((cat) => (
                 <Link
                   key={cat.id}
@@ -425,9 +425,8 @@ export default function HomePage() {
                       <button
                         key={tab}
                         onClick={() => setSandboxTab(tab)}
-                        className={`px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase ${
-                          sandboxTab === tab ? 'bg-slate-800 text-white' : 'text-slate-300 hover:text-white'
-                        }`}
+                        className={`px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase ${sandboxTab === tab ? 'bg-slate-800 text-white' : 'text-slate-300 hover:text-white'
+                          }`}
                       >
                         {tab}
                       </button>
