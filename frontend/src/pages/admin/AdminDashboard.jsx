@@ -762,12 +762,13 @@ export default function AdminDashboard() {
                           <span className="text-xs font-bold text-slate-900">{reqItem.name}</span>
                           <span className="text-[11px] text-slate-400">{reqItem.email}</span>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize ${reqItem.status === 'pending'
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize ${
+                              reqItem.status === 'pending'
                                 ? 'bg-amber-50 text-amber-700'
                                 : reqItem.status === 'approved'
-                                  ? 'bg-emerald-50 text-emerald-700'
-                                  : 'bg-rose-50 text-rose-700'
-                              }`}
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-rose-50 text-rose-700'
+                            }`}
                           >
                             {reqItem.status}
                           </span>
@@ -862,10 +863,11 @@ export default function AdminDashboard() {
                         </td>
                         <td className="py-3.5 px-5">
                           <span
-                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize ${c.status === 'published'
+                            className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold capitalize ${
+                              c.status === 'published'
                                 ? 'bg-emerald-50 text-emerald-700'
                                 : 'bg-amber-50 text-amber-700'
-                              }`}
+                            }`}
                           >
                             {c.status}
                           </span>
@@ -885,10 +887,11 @@ export default function AdminDashboard() {
                               onClick={() =>
                                 handleCourseStatusChange(c.id, c.status === 'published' ? 'draft' : 'published')
                               }
-                              className={`px-3 py-1 rounded-xl text-[11px] font-semibold ${c.status === 'published'
+                              className={`px-3 py-1 rounded-xl text-[11px] font-semibold ${
+                                c.status === 'published'
                                   ? 'border border-slate-200 text-slate-700 hover:bg-slate-50'
                                   : 'bg-brand-600 hover:bg-brand-700 text-white'
-                                }`}
+                              }`}
                             >
                               {c.status === 'published' ? 'Set Draft' : 'Publish'}
                             </button>
@@ -1043,12 +1046,13 @@ export default function AdminDashboard() {
                             {rep.course_title} {rep.lesson_title ? `· ${rep.lesson_title}` : ''}
                           </span>
                           <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize ${rep.status === 'open'
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold capitalize ${
+                              rep.status === 'open'
                                 ? 'bg-amber-50 text-amber-700'
                                 : rep.status === 'resolved'
-                                  ? 'bg-emerald-50 text-emerald-700'
-                                  : 'bg-slate-100 text-slate-600'
-                              }`}
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
                           >
                             {rep.status}
                           </span>
