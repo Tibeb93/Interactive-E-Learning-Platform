@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
-import { Lock, Mail, AlertCircle, ArrowRight, Eye, EyeOff, ChevronDown } from 'lucide-react';
+import { Lock, Mail, AlertCircle, ArrowRight, Eye, EyeOff } from 'lucide-react';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -13,7 +13,6 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [showDemo, setShowDemo] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
@@ -36,11 +35,6 @@ export default function LoginPage() {
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const fillDemo = (demoEmail) => {
-    setEmail(demoEmail);
-    setPassword('password');
   };
 
   return (
@@ -118,44 +112,13 @@ export default function LoginPage() {
         </form>
 
         {settings.enable_registration && (
-          <p className="text-center text-xs text-slate-500 mt-6">
+          <p className="text-center text-xs text-slate-600 mt-6">
             New to {settings.site_name || 'CodeLearn'}?{' '}
             <Link to="/register" className="font-semibold text-brand-600 hover:underline">
               Create a free account
             </Link>
           </p>
         )}
-
-        {/* Collapsible Demo Helper (Clean & Non-Intrusive) */}
-        <div className="mt-6 pt-4 border-t border-slate-100">
-          <button
-            type="button"
-            onClick={() => setShowDemo((p) => !p)}
-            className="w-full flex items-center justify-center gap-1 text-[11px] font-medium text-slate-400 hover:text-slate-600"
-          >
-            <span>Quick Demo Accounts</span>
-            <ChevronDown className={`h-3 w-3 transition-transform ${showDemo ? 'rotate-180' : ''}`} />
-          </button>
-
-          {showDemo && (
-            <div className="mt-3 grid grid-cols-3 gap-2">
-              {[
-                { label: 'Student', email: 'student@elearning.test' },
-                { label: 'Instructor', email: 'instructor@elearning.test' },
-                { label: 'Admin', email: 'admin@elearning.test' }
-              ].map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  onClick={() => fillDemo(acc.email)}
-                  className="py-1.5 px-2 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700 transition-colors"
-                >
-                  {acc.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
       </div>
     </div>
   );
