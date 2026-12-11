@@ -3,6 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
 import { Lock, KeyRound, AlertCircle, ArrowLeft, ArrowRight, Eye, EyeOff, CheckCircle2 } from 'lucide-react';
+import PasswordRequirements from '../../components/common/PasswordRequirements';
+import { validatePasswordStrength } from '../../utils/passwordValidator';
 import api from '../../services/api';
 
 export default function ResetPasswordPage() {
@@ -28,8 +30,9 @@ export default function ResetPasswordPage() {
       return;
     }
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters long.');
+    const pwdCheck = validatePasswordStrength(password);
+    if (!pwdCheck.valid) {
+      setError(pwdCheck.error);
       return;
     }
 
@@ -119,7 +122,7 @@ export default function ResetPasswordPage() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="At least 6 characters"
+                  placeholder="••••••••"
                   className="w-full pl-10 pr-10 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-600"
                 />
                 <button
@@ -131,6 +134,7 @@ export default function ResetPasswordPage() {
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
+              <PasswordRequirements password={password} />
             </div>
 
             <div>

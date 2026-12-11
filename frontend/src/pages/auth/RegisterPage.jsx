@@ -3,6 +3,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { Lock, Mail, User, AlertCircle, ArrowRight, Eye, EyeOff, CheckCircle2, GraduationCap } from 'lucide-react';
+import PasswordRequirements from '../../components/common/PasswordRequirements';
+import { validatePasswordStrength } from '../../utils/passwordValidator';
 
 export default function RegisterPage() {
   const { register } = useAuth();
@@ -24,8 +26,9 @@ export default function RegisterPage() {
     e.preventDefault();
     setError('');
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters long.');
+    const pwdCheck = validatePasswordStrength(password);
+    if (!pwdCheck.valid) {
+      setError(pwdCheck.error);
       return;
     }
 
@@ -165,7 +168,7 @@ export default function RegisterPage() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="At least 6 characters"
+                  placeholder="••••••••"
                   className="w-full pl-10 pr-10 py-2.5 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-600"
                 />
                 <button
@@ -177,6 +180,7 @@ export default function RegisterPage() {
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </div>
+              <PasswordRequirements password={password} />
             </div>
 
             <div>

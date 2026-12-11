@@ -5,6 +5,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import pool from '../config/db.js';
 import { sendSuccess, sendError } from '../utils/responseHandler.js';
+import { validatePasswordPolicy } from '../utils/passwordValidator.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -141,8 +142,9 @@ export async function createAdminUser(req, res, next) {
     if (!name?.trim() || !email?.trim() || !password) {
       return sendError(res, 'Name, email, and password are required', 400);
     }
-    if (password.length < 6) {
-      return sendError(res, 'Password must be at least 6 characters long', 400);
+    const passwordCheck = validatePasswordPolicy(password);
+    if (!passwordCheck.valid) {
+      return sendError(res, passwordCheck.error, 400);
     }
     if (!['student', 'instructor', 'admin'].includes(role)) {
       return sendError(res, 'Invalid role selected', 400);
@@ -211,8 +213,9 @@ export async function updateAdminUser(req, res, next) {
 
     let nextPasswordHash = existing.password_hash;
     if (password && password.trim().length > 0) {
-      if (password.trim().length < 6) {
-        return sendError(res, 'New password must be at least 6 characters long', 400);
+      const passwordCheck = validatePasswordPolicy(password.trim());
+      if (!passwordCheck.valid) {
+        return sendError(res, passwordCheck.error, 400);
       }
       nextPasswordHash = await bcrypt.hash(password.trim(), Number(process.env.BCRYPT_SALT_ROUNDS) || 10);
     }

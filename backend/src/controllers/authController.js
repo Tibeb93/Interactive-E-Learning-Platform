@@ -3,13 +3,16 @@ import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import pool from '../config/db.js';
 import { sendSuccess, sendError } from '../utils/responseHandler.js';
+import { validatePasswordPolicy } from '../utils/passwordValidator.js';
 import { getSettingValue } from '../controllers/settingsController.js';
 
-const JWT_SECRET = process.env.JWT_SECRET || 'super_secret_jwt_key_change_in_production';
-const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '24h';
+function getJwtSecret() {
+  return process.env.JWT_SECRET || 'super_secret_jwt_key_change_in_production';
+}
 
 function generateToken(userId, role) {
-  return jwt.sign({ userId, role }, JWT_SECRET, { expiresIn: JWT_EXPIRES_IN });
+  const expiresIn = process.env.JWT_EXPIRES_IN || '24h';
+  return jwt.sign({ userId, role }, getJwtSecret(), { expiresIn });
 }
 
 export async function register(req, res, next) {
@@ -25,8 +28,9 @@ export async function register(req, res, next) {
       return sendError(res, 'Name, email, and password are required', 400);
     }
 
-    if (password.length < 6) {
-      return sendError(res, 'Password must be at least 6 characters long', 400);
+    const passwordCheck = validatePasswordPolicy(password);
+    if (!passwordCheck.valid) {
+      return sendError(res, passwordCheck.error, 400);
     }
 
     // Check if email already registered
@@ -277,8 +281,9 @@ export async function resetPassword(req, res, next) {
       return sendError(res, 'Reset token is required', 400);
     }
 
-    if (!password || password.length < 6) {
-      return sendError(res, 'Password must be at least 6 characters long', 400);
+    const passwordCheck = validatePasswordPolicy(password);
+    if (!passwordCheck.valid) {
+      return sendError(res, passwordCheck.error, 400);
     }
 
     const tokenHash = crypto.createHash('sha256').update(cleanToken).digest('hex');
