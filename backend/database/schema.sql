@@ -26,6 +26,7 @@ DROP TABLE IF EXISTS lessons;
 DROP TABLE IF EXISTS course_modules;
 DROP TABLE IF EXISTS courses;
 DROP TABLE IF EXISTS categories;
+DROP TABLE IF EXISTS email_verifications;
 DROP TABLE IF EXISTS password_resets;
 DROP TABLE IF EXISTS users;
 DROP TABLE IF EXISTS roles;
@@ -54,6 +55,8 @@ CREATE TABLE users (
     avatar_url VARCHAR(500) NULL,
     bio TEXT NULL,
     status ENUM('active', 'inactive') NOT NULL DEFAULT 'active',
+    email_verified BOOLEAN NOT NULL DEFAULT FALSE,
+    email_verified_at DATETIME NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE RESTRICT
@@ -76,6 +79,22 @@ CREATE TABLE password_resets (
 
 CREATE INDEX idx_password_resets_user_id ON password_resets(user_id);
 CREATE INDEX idx_password_resets_token ON password_resets(token_hash);
+
+-- -----------------------------------------------------------------------------
+-- 3B. EMAIL_VERIFICATIONS (Tokenized Existing Email Verification)
+-- -----------------------------------------------------------------------------
+CREATE TABLE email_verifications (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    token_hash VARCHAR(255) NOT NULL,
+    expires_at DATETIME NOT NULL,
+    verified_at DATETIME NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_email_verifications_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE INDEX idx_email_verifications_user_id ON email_verifications(user_id);
+CREATE INDEX idx_email_verifications_token ON email_verifications(token_hash);
 
 -- -----------------------------------------------------------------------------
 -- 4. CATEGORIES (Course Subjects / Tracks)

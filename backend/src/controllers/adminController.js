@@ -161,8 +161,8 @@ export async function createAdminUser(req, res, next) {
 
     const passwordHash = await bcrypt.hash(password, Number(process.env.BCRYPT_SALT_ROUNDS) || 10);
     const [result] = await pool.query(
-      `INSERT INTO users (role_id, name, email, password_hash, bio, avatar_url)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO users (role_id, name, email, password_hash, bio, avatar_url, email_verified, email_verified_at)
+       VALUES (?, ?, ?, ?, ?, ?, TRUE, NOW())`,
       [roleRows[0].id, name.trim(), cleanEmail, passwordHash, bio.trim() || null, avatar_url.trim() || null]
     );
 

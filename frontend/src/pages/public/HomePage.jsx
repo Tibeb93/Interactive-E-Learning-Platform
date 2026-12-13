@@ -64,6 +64,9 @@ export default function HomePage() {
   const [loginPassword, setLoginPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loginError, setLoginError] = useState('');
+  const [unverifiedEmail, setUnverifiedEmail] = useState('');
+  const [resendInfo, setResendInfo] = useState('');
+  const [devVerifyUrl, setDevVerifyUrl] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
 
   // Interactive Sandbox state (for Try it Yourself)
@@ -96,6 +99,9 @@ export default function HomePage() {
   const handleInlineLogin = async (e) => {
     e.preventDefault();
     setLoginError('');
+    setUnverifiedEmail('');
+    setResendInfo('');
+    setDevVerifyUrl('');
     setLoggingIn(true);
     try {
       const res = await login(loginEmail, loginPassword);
@@ -107,9 +113,28 @@ export default function HomePage() {
         setLoginError(res.error || 'Invalid credentials.');
       }
     } catch (err) {
-      setLoginError(err.response?.data?.error || 'Sign in failed. Please check credentials.');
+      const data = err.response?.data;
+      setLoginError(data?.error || 'Sign in failed. Please check credentials.');
+      if (data?.requiresVerification) {
+        setUnverifiedEmail(data.email || loginEmail);
+      }
     } finally {
       setLoggingIn(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!unverifiedEmail) return;
+    try {
+      const res = await api.post('/auth/resend-verification', { email: unverifiedEmail });
+      if (res.data.success) {
+        setResendInfo(res.data.message);
+        if (res.data.data?.devVerifyUrl) {
+          setDevVerifyUrl(res.data.data.devVerifyUrl);
+        }
+      }
+    } catch (err) {
+      setResendInfo(err.response?.data?.error || 'Failed to resend verification email.');
     }
   };
 
@@ -229,9 +254,28 @@ export default function HomePage() {
                 <p className="text-sm text-slate-600 mt-1 mb-5">Log in to continue your lessons.</p>
 
                 {loginError && (
-                  <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
-                    <AlertCircle className="h-4 w-4 shrink-0" />
-                    <span>{loginError}</span>
+                  <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium space-y-1.5">
+                    <div className="flex items-center gap-2">
+                      <AlertCircle className="h-4 w-4 shrink-0" />
+                      <span>{loginError}</span>
+                    </div>
+                    {unverifiedEmail && (
+                      <div className="flex flex-wrap items-center gap-3 pt-1">
+                        <button
+                          type="button"
+                          onClick={handleResendVerification}
+                          className="font-bold text-brand-600 hover:underline"
+                        >
+                          Resend verification email
+                        </button>
+                        {devVerifyUrl && (
+                          <Link to={devVerifyUrl} className="font-bold text-slate-900 underline">
+                            Verify now (Local Dev)
+                          </Link>
+                        )}
+                      </div>
+                    )}
+                    {resendInfo && <p className="text-slate-700">{resendInfo}</p>}
                   </div>
                 )}
 

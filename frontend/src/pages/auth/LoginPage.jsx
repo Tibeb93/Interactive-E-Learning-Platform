@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { Lock, Mail, AlertCircle, ArrowRight, Eye, EyeOff } from 'lucide-react';
+import api from '../../services/api';
 
 export default function LoginPage() {
   const { login } = useAuth();
@@ -14,6 +15,9 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [unverifiedEmail, setUnverifiedEmail] = useState('');
+  const [resendInfo, setResendInfo] = useState('');
+  const [devVerifyUrl, setDevVerifyUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const from = location.state?.from?.pathname || '/';
@@ -21,6 +25,9 @@ export default function LoginPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+    setUnverifiedEmail('');
+    setResendInfo('');
+    setDevVerifyUrl('');
     setSubmitting(true);
 
     try {
@@ -31,9 +38,28 @@ export default function LoginPage() {
         setError(res.error || 'Failed to sign in. Please verify your credentials.');
       }
     } catch (err) {
-      setError(err.response?.data?.error || 'Connection error. Ensure backend is running.');
+      const data = err.response?.data;
+      setError(data?.error || 'Connection error. Ensure backend is running.');
+      if (data?.requiresVerification) {
+        setUnverifiedEmail(data.email || email);
+      }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    if (!unverifiedEmail) return;
+    try {
+      const res = await api.post('/auth/resend-verification', { email: unverifiedEmail });
+      if (res.data.success) {
+        setResendInfo(res.data.message);
+        if (res.data.data?.devVerifyUrl) {
+          setDevVerifyUrl(res.data.data.devVerifyUrl);
+        }
+      }
+    } catch (err) {
+      setResendInfo(err.response?.data?.error || 'Failed to resend verification email.');
     }
   };
 
@@ -49,9 +75,28 @@ export default function LoginPage() {
         </div>
 
         {error && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{error}</span>
+          <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs space-y-2">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+            {unverifiedEmail && (
+              <div className="pt-1 flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  className="font-bold text-brand-600 hover:underline"
+                >
+                  Resend verification email
+                </button>
+                {devVerifyUrl && (
+                  <Link to={devVerifyUrl} className="font-bold text-slate-900 underline">
+                    Verify now (Local Dev)
+                  </Link>
+                )}
+              </div>
+            )}
+            {resendInfo && <p className="text-slate-700 font-medium">{resendInfo}</p>}
           </div>
         )}
 

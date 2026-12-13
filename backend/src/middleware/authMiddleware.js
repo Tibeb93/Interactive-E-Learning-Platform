@@ -17,7 +17,7 @@ export async function authenticateToken(req, res, next) {
     const decoded = jwt.verify(token, secret);
 
     const [rows] = await pool.query(
-      `SELECT u.id, u.name, u.email, u.avatar_url, u.status, u.role_id, r.name AS role 
+      `SELECT u.id, u.name, u.email, u.avatar_url, u.status, u.email_verified, u.role_id, r.name AS role 
        FROM users u 
        JOIN roles r ON u.role_id = r.id 
        WHERE u.id = ?`,
@@ -57,7 +57,7 @@ export async function optionalAuth(req, res, next) {
     const decoded = jwt.verify(token, secret);
 
     const [rows] = await pool.query(
-      `SELECT u.id, u.name, u.email, u.avatar_url, u.status, u.role_id, r.name AS role 
+      `SELECT u.id, u.name, u.email, u.avatar_url, u.status, u.email_verified, u.role_id, r.name AS role 
        FROM users u 
        JOIN roles r ON u.role_id = r.id 
        WHERE u.id = ?`,

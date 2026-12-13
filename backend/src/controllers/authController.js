@@ -4,6 +4,8 @@ import jwt from 'jsonwebtoken';
 import pool from '../config/db.js';
 import { sendSuccess, sendError } from '../utils/responseHandler.js';
 import { validatePasswordPolicy } from '../utils/passwordValidator.js';
+import { validateExistingEmail } from '../utils/emailValidator.js';
+import { sendVerificationEmail } from '../utils/emailService.js';
 import { getSettingValue } from '../controllers/settingsController.js';
 
 function getJwtSecret() {
@@ -13,6 +15,31 @@ function getJwtSecret() {
 function generateToken(userId, role) {
   const expiresIn = process.env.JWT_EXPIRES_IN || '24h';
   return jwt.sign({ userId, role }, getJwtSecret(), { expiresIn });
+}
+
+async function issueVerificationToken(userId, email, name) {
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+
+  await pool.query(
+    `UPDATE email_verifications SET expires_at = NOW() WHERE user_id = ? AND verified_at IS NULL`,
+    [userId]
+  );
+
+  await pool.query(
+    `INSERT INTO email_verifications (user_id, token_hash, expires_at) VALUES (?, ?, DATE_ADD(NOW(), INTERVAL 24 HOUR))`,
+    [userId, tokenHash]
+  );
+
+  const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+  const verifyPath = `/verify-email?token=${rawToken}`;
+  const mailResult = await sendVerificationEmail({
+    to: email,
+    name,
+    verifyUrl: `${clientUrl}${verifyPath}`
+  });
+
+  return { verifyPath, mailResult };
 }
 
 export async function register(req, res, next) {
@@ -28,13 +55,19 @@ export async function register(req, res, next) {
       return sendError(res, 'Name, email, and password are required', 400);
     }
 
+    const emailCheck = await validateExistingEmail(email);
+    if (!emailCheck.valid) {
+      return sendError(res, emailCheck.error, 400);
+    }
+    const cleanEmail = emailCheck.email;
+
     const passwordCheck = validatePasswordPolicy(password);
     if (!passwordCheck.valid) {
       return sendError(res, passwordCheck.error, 400);
     }
 
     // Check if email already registered
-    const [existing] = await pool.query('SELECT id FROM users WHERE email = ?', [email.toLowerCase().trim()]);
+    const [existing] = await pool.query('SELECT id FROM users WHERE email = ?', [cleanEmail]);
     if (existing.length > 0) {
       return sendError(res, 'An account with this email address already exists', 409);
     }
@@ -47,10 +80,13 @@ export async function register(req, res, next) {
     const saltRounds = Number(process.env.BCRYPT_SALT_ROUNDS) || 10;
     const passwordHash = await bcrypt.hash(password, saltRounds);
 
-    // Insert user
+    const requireVerification = process.env.EMAIL_REQUIRE_VERIFICATION !== 'false';
+
+    // Insert user (unverified until verified via email link when verification is required)
     const [result] = await pool.query(
-      `INSERT INTO users (role_id, name, email, password_hash) VALUES (?, ?, ?, ?)`,
-      [roleId, name.trim(), email.toLowerCase().trim(), passwordHash]
+      `INSERT INTO users (role_id, name, email, password_hash, email_verified, email_verified_at)
+       VALUES (?, ?, ?, ?, ?, ${requireVerification ? 'NULL' : 'NOW()'})`,
+      [roleId, name.trim(), cleanEmail, passwordHash, !requireVerification]
     );
 
     const newUserId = result.insertId;
@@ -58,6 +94,41 @@ export async function register(req, res, next) {
       await pool.query(
         `INSERT INTO instructor_requests (user_id, expertise, status) VALUES (?, ?, 'pending')`,
         [newUserId, String(expertise || '').trim() || 'Web Development']
+      );
+    }
+
+    if (requireVerification) {
+      let mailState;
+      try {
+        mailState = await issueVerificationToken(newUserId, cleanEmail, name.trim());
+      } catch (mailErr) {
+        // Prevent orphaned unverified account in production if mail fails
+        await pool.query('DELETE FROM users WHERE id = ?', [newUserId]);
+        return sendError(
+          res,
+          'Could not connect to the email server to deliver your verification email. Please try again later.',
+          503
+        );
+      }
+
+      const { verifyPath, mailResult } = mailState;
+      const payload = {
+        requiresVerification: true,
+        email: cleanEmail,
+        emailSent: mailResult.sent,
+        instructorRequestPending: Boolean(requestInstructor)
+      };
+      if (process.env.NODE_ENV !== 'production' && !mailResult.sent) {
+        payload.devVerifyUrl = verifyPath;
+      }
+
+      return sendSuccess(
+        res,
+        payload,
+        mailResult.sent
+          ? 'Account created! Check your inbox for the verification link.'
+          : 'Account created! SMTP could not connect from this network, so use the local verification link below.',
+        201
       );
     }
 
@@ -69,9 +140,10 @@ export async function register(req, res, next) {
         user: {
           id: newUserId,
           name: name.trim(),
-          email: email.toLowerCase().trim(),
+          email: cleanEmail,
           role: 'student',
           status: 'active',
+          email_verified: true,
           avatar_url: null,
           instructorRequestPending: Boolean(requestInstructor)
         },
@@ -97,7 +169,7 @@ export async function login(req, res, next) {
 
     // Query user by email with role
     const [rows] = await pool.query(
-      `SELECT u.id, u.name, u.email, u.password_hash, u.avatar_url, u.bio, u.status, r.name AS role
+      `SELECT u.id, u.name, u.email, u.password_hash, u.avatar_url, u.bio, u.status, u.email_verified, r.name AS role
        FROM users u
        JOIN roles r ON u.role_id = r.id
        WHERE u.email = ?`,
@@ -118,6 +190,15 @@ export async function login(req, res, next) {
     const isMatch = await bcrypt.compare(password, user.password_hash);
     if (!isMatch) {
       return sendError(res, 'Invalid email or password', 401);
+    }
+
+    if (process.env.EMAIL_REQUIRE_VERIFICATION !== 'false' && !user.email_verified) {
+      return res.status(403).json({
+        success: false,
+        error: 'Please verify your email address before logging in.',
+        requiresVerification: true,
+        email: user.email
+      });
     }
 
     // Generate token
@@ -312,6 +393,93 @@ export async function resetPassword(req, res, next) {
       res,
       {},
       'Your password has been reset successfully. You can now log in.'
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function verifyEmail(req, res, next) {
+  try {
+    const rawToken = req.body?.token || req.query?.token || '';
+    const cleanToken = typeof rawToken === 'string' ? rawToken.trim() : '';
+
+    if (!cleanToken) {
+      return sendError(res, 'Verification token is required', 400);
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(cleanToken).digest('hex');
+
+    const [rows] = await pool.query(
+      `SELECT id, user_id
+       FROM email_verifications
+       WHERE token_hash = ? AND verified_at IS NULL AND expires_at > NOW()
+       ORDER BY id DESC
+       LIMIT 1`,
+      [tokenHash]
+    );
+
+    if (rows.length === 0) {
+      return sendError(res, 'Invalid or expired verification link. Please request a new one.', 400);
+    }
+
+    const { id: recordId, user_id: userId } = rows[0];
+
+    await pool.query(
+      `UPDATE users SET email_verified = TRUE, email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = ?`,
+      [userId]
+    );
+    await pool.query(`UPDATE email_verifications SET verified_at = NOW() WHERE id = ?`, [recordId]);
+
+    return sendSuccess(res, { verified: true }, 'Email verified successfully! You can now log in.');
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function resendVerification(req, res, next) {
+  try {
+    const { email } = req.body;
+    const cleanEmail = typeof email === 'string' ? email.toLowerCase().trim() : '';
+
+    if (!cleanEmail) {
+      return sendError(res, 'Email address is required', 400);
+    }
+
+    const [users] = await pool.query(
+      `SELECT id, name, email, email_verified FROM users WHERE email = ?`,
+      [cleanEmail]
+    );
+
+    if (users.length === 0) {
+      return sendSuccess(
+        res,
+        {},
+        'If an unverified account exists for that email, a verification link has been sent.'
+      );
+    }
+
+    const user = users[0];
+    if (user.email_verified) {
+      return sendSuccess(
+        res,
+        { alreadyVerified: true },
+        'This email address is already verified. You can log in now.'
+      );
+    }
+
+    const { verifyPath, mailResult } = await issueVerificationToken(user.id, user.email, user.name);
+    const responseData = { emailSent: mailResult.sent };
+    if (process.env.NODE_ENV !== 'production' && !mailResult.sent) {
+      responseData.devVerifyUrl = verifyPath;
+    }
+
+    return sendSuccess(
+      res,
+      responseData,
+      mailResult.sent
+        ? 'A new verification email has been sent to your inbox.'
+        : 'A new verification link has been generated.'
     );
   } catch (error) {
     next(error);

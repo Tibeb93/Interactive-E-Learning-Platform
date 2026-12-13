@@ -48,6 +48,15 @@ export function AuthProvider({ children }) {
   const register = async (name, email, password, options = {}) => {
     const res = await api.post('/auth/register', { name, email, password, ...options });
     if (res.data.success) {
+      if (res.data.data?.requiresVerification) {
+        return {
+          success: true,
+          requiresVerification: true,
+          email: res.data.data.email,
+          emailSent: res.data.data.emailSent,
+          devVerifyUrl: res.data.data.devVerifyUrl
+        };
+      }
       const { user, token } = res.data.data;
       localStorage.setItem('token', token);
       localStorage.setItem('user', JSON.stringify(user));

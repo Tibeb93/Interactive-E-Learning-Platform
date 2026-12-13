@@ -52,6 +52,31 @@ export async function ensureSchemaUpdates() {
       CONSTRAINT fk_reports_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
+
+  const [evCols] = await pool.query(`SHOW COLUMNS FROM users LIKE 'email_verified'`);
+  if (evCols.length === 0) {
+    await pool.query(
+      `ALTER TABLE users
+       ADD COLUMN email_verified BOOLEAN NOT NULL DEFAULT FALSE AFTER status,
+       ADD COLUMN email_verified_at DATETIME NULL AFTER email_verified`
+    );
+    // Preserve access for already-existing seeded/legacy accounts
+    await pool.query(
+      `UPDATE users SET email_verified = TRUE, email_verified_at = NOW() WHERE email_verified = FALSE`
+    );
+  }
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS email_verifications (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      user_id INT NOT NULL,
+      token_hash VARCHAR(255) NOT NULL,
+      expires_at DATETIME NOT NULL,
+      verified_at DATETIME NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      CONSTRAINT fk_email_verifications_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
 }
 
 export async function testConnection() {

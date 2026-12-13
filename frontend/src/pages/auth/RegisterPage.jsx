@@ -2,9 +2,10 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
-import { Lock, Mail, User, AlertCircle, ArrowRight, Eye, EyeOff, CheckCircle2, GraduationCap } from 'lucide-react';
+import { Lock, Mail, User, AlertCircle, ArrowRight, Eye, EyeOff, CheckCircle2, GraduationCap, RefreshCw } from 'lucide-react';
 import PasswordRequirements from '../../components/common/PasswordRequirements';
 import { validatePasswordStrength } from '../../utils/passwordValidator';
+import api from '../../services/api';
 
 export default function RegisterPage() {
   const { register } = useAuth();
@@ -21,6 +22,9 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [verificationState, setVerificationState] = useState(null);
+  const [resending, setResending] = useState(false);
+  const [resendMessage, setResendMessage] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -44,7 +48,15 @@ export default function RegisterPage() {
         expertise
       });
       if (res.success) {
-        navigate('/dashboard');
+        if (res.requiresVerification) {
+          setVerificationState({
+            email: res.email,
+            emailSent: res.emailSent,
+            devVerifyUrl: res.devVerifyUrl || ''
+          });
+        } else {
+          navigate('/dashboard');
+        }
       } else {
         setError(res.error || 'Failed to create account.');
       }
@@ -116,17 +128,86 @@ export default function RegisterPage() {
 
         {/* Right Sign Up Form */}
         <div className="md:col-span-7 p-8">
-          <div className="mb-6">
-            <h2 className="text-xl font-bold text-slate-900">Sign Up</h2>
-            <p className="text-xs text-slate-500 mt-1">Fill in your details below to get started.</p>
-          </div>
+          {verificationState ? (
+            <div className="space-y-5 py-4">
+              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-start gap-3">
+                <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
+                <div className="space-y-1 text-xs">
+                  <h2 className="text-base font-extrabold text-slate-900">Verify your email address</h2>
+                  <p className="text-emerald-800 leading-relaxed">
+                    {verificationState.emailSent
+                      ? `We sent a verification link to ${verificationState.email}. Open your inbox and click the link to activate your account.`
+                      : `Account created for ${verificationState.email}. Verify your email before signing in.`}
+                  </p>
+                </div>
+              </div>
 
-          {error && (
-            <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>{error}</span>
+              {verificationState.devVerifyUrl && (
+                <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-2.5">
+                  <p className="font-bold">Local Dev Verification Link (SMTP not configured)</p>
+                  <p className="text-amber-800">
+                    Click below to confirm this email address immediately, or configure SMTP in <code className="font-mono">backend/.env</code> for real inbox delivery:
+                  </p>
+                  <Link
+                    to={verificationState.devVerifyUrl}
+                    className="inline-flex items-center justify-center gap-1.5 w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl text-xs transition-colors"
+                  >
+                    Verify Email Now <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                <button
+                  type="button"
+                  disabled={resending}
+                  onClick={async () => {
+                    setResending(true);
+                    setResendMessage('');
+                    try {
+                      const r = await api.post('/auth/resend-verification', { email: verificationState.email });
+                      if (r.data.success) {
+                        setResendMessage(r.data.message);
+                        if (r.data.data?.devVerifyUrl) {
+                          setVerificationState((prev) => ({ ...prev, devVerifyUrl: r.data.data.devVerifyUrl }));
+                        }
+                      }
+                    } catch (err) {
+                      setResendMessage(err.response?.data?.error || 'Could not resend link.');
+                    } finally {
+                      setResending(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-600 hover:underline"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${resending ? 'animate-spin' : ''}`} />
+                  {resending ? 'Sending...' : 'Resend verification email'}
+                </button>
+
+                <Link to="/login" className="text-xs font-semibold text-slate-600 hover:text-slate-900">
+                  Go to Log in &rarr;
+                </Link>
+              </div>
+
+              {resendMessage && (
+                <p className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                  {resendMessage}
+                </p>
+              )}
             </div>
-          )}
+          ) : (
+            <>
+              <div className="mb-6">
+                <h2 className="text-xl font-bold text-slate-900">Sign Up</h2>
+                <p className="text-xs text-slate-500 mt-1">Fill in your details below to get started.</p>
+              </div>
+
+              {error && (
+                <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>{error}</span>
+                </div>
+              )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
@@ -242,6 +323,8 @@ export default function RegisterPage() {
               Log in
             </Link>
           </p>
+            </>
+          )}
         </div>
       </div>
     </div>
