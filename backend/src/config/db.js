@@ -4,18 +4,63 @@ import { runSchemaAndSeed } from '../../database/sqlRunner.js';
 
 dotenv.config();
 
-const dbConfig = {
-  host: process.env.DB_HOST || process.env.MYSQLHOST || 'localhost',
-  user: process.env.DB_USER || process.env.MYSQLUSER || 'root',
-  password: process.env.DB_PASSWORD ?? process.env.MYSQLPASSWORD ?? '',
-  database: process.env.DB_NAME || process.env.MYSQLDATABASE || 'elearning_platform',
-  port: Number(process.env.DB_PORT || process.env.MYSQLPORT) || 3306,
-  ...(process.env.DB_SSL === 'true' && {
-    ssl: {
-      rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false'
+function resolveDbConfig() {
+  const connectionUrl =
+    process.env.MYSQL_URL ||
+    process.env.DATABASE_URL ||
+    process.env.MYSQL_PUBLIC_URL;
+
+  let urlConfig = {};
+  if (connectionUrl) {
+    try {
+      const parsed = new URL(connectionUrl);
+      urlConfig = {
+        host: parsed.hostname,
+        port: Number(parsed.port) || 3306,
+        user: decodeURIComponent(parsed.username),
+        password: decodeURIComponent(parsed.password),
+        database: parsed.pathname.replace(/^\//, '')
+      };
+    } catch {
+      console.warn('[Database] Warning: Could not parse MYSQL_URL/DATABASE_URL.');
     }
-  })
-};
+  }
+
+  return {
+    host: process.env.DB_HOST || process.env.MYSQLHOST || process.env.MYSQL_HOST || urlConfig.host || 'localhost',
+    user: process.env.DB_USER || process.env.MYSQLUSER || process.env.MYSQL_USER || urlConfig.user || 'root',
+    password:
+      process.env.DB_PASSWORD ??
+      process.env.MYSQLPASSWORD ??
+      process.env.MYSQL_ROOT_PASSWORD ??
+      urlConfig.password ??
+      '',
+    database:
+      process.env.DB_NAME ||
+      process.env.MYSQLDATABASE ||
+      process.env.MYSQL_DATABASE ||
+      urlConfig.database ||
+      'elearning_platform',
+    port: Number(process.env.DB_PORT || process.env.MYSQLPORT || process.env.MYSQL_PORT || urlConfig.port) || 3306,
+    ...(process.env.DB_SSL === 'true' && {
+      ssl: {
+        rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false'
+      }
+    })
+  };
+}
+
+const dbConfig = resolveDbConfig();
+
+function formatDbError(error) {
+  if (!error) return 'Unknown error';
+  if (Array.isArray(error.errors) && error.errors.length > 0) {
+    return error.errors
+      .map((e) => [e.code, e.message].filter(Boolean).join(': ') || String(e))
+      .join(' | ');
+  }
+  return [error.code, error.message].filter(Boolean).join(': ') || String(error);
+}
 
 export const pool = mysql.createPool({
   ...dbConfig,
@@ -107,18 +152,26 @@ export async function ensureSchemaUpdates() {
   `);
 }
 
-export async function testConnection() {
-  try {
-    const connection = await pool.getConnection();
-    console.log(`[Database] Successfully connected to MySQL database: ${dbConfig.database}`);
-    connection.release();
-    await initializeEmptyDatabase();
-    await ensureSchemaUpdates();
-    return true;
-  } catch (error) {
-    console.error('[Database] Connection failed:', error.message);
-    return false;
+export async function testConnection(retries = process.env.NODE_ENV === 'production' ? 5 : 1) {
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      const connection = await pool.getConnection();
+      console.log(`[Database] Successfully connected to MySQL (${dbConfig.host}:${dbConfig.port}/${dbConfig.database})`);
+      connection.release();
+      await initializeEmptyDatabase();
+      await ensureSchemaUpdates();
+      return true;
+    } catch (error) {
+      const details = formatDbError(error);
+      console.error(
+        `[Database] Connection attempt ${attempt}/${retries} failed (${dbConfig.host}:${dbConfig.port}/${dbConfig.database}): ${details}`
+      );
+      if (attempt < retries) {
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+      }
+    }
   }
+  return false;
 }
 
 export default pool;
