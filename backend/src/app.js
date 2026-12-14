@@ -38,10 +38,11 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'Authorization']
 }));
 
-// Rate Limiter
+// Rate Limiter (disabled in local development to prevent StrictMode/dev 429 lockouts)
 const limiter = rateLimit({
   windowMs: Number(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,
-  max: Number(process.env.RATE_LIMIT_MAX) || 100,
+  max: Number(process.env.RATE_LIMIT_MAX) || 1000,
+  skip: (req) => process.env.NODE_ENV === 'development' || req.path === '/health' || req.path === '/settings/public',
   standardHeaders: true,
   legacyHeaders: false,
   message: {

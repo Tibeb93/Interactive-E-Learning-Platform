@@ -1,25 +1,48 @@
 import mysql from 'mysql2/promise';
 import dotenv from 'dotenv';
+import { runSchemaAndSeed } from '../../database/sqlRunner.js';
 
 dotenv.config();
 
-export const pool = mysql.createPool({
-  host: process.env.DB_HOST || 'localhost',
-  user: process.env.DB_USER || 'root',
-  password: process.env.DB_PASSWORD || '',
-  database: process.env.DB_NAME || 'elearning_platform',
-  port: Number(process.env.DB_PORT) || 3306,
-  waitForConnections: true,
-  connectionLimit: Number(process.env.DB_CONNECTION_LIMIT) || 10,
-  queueLimit: 0,
-  enableKeepAlive: true,
-  keepAliveInitialDelay: 0,
+const dbConfig = {
+  host: process.env.DB_HOST || process.env.MYSQLHOST || 'localhost',
+  user: process.env.DB_USER || process.env.MYSQLUSER || 'root',
+  password: process.env.DB_PASSWORD ?? process.env.MYSQLPASSWORD ?? '',
+  database: process.env.DB_NAME || process.env.MYSQLDATABASE || 'elearning_platform',
+  port: Number(process.env.DB_PORT || process.env.MYSQLPORT) || 3306,
   ...(process.env.DB_SSL === 'true' && {
     ssl: {
       rejectUnauthorized: process.env.DB_SSL_REJECT_UNAUTHORIZED !== 'false'
     }
   })
+};
+
+export const pool = mysql.createPool({
+  ...dbConfig,
+  waitForConnections: true,
+  connectionLimit: Number(process.env.DB_CONNECTION_LIMIT) || 10,
+  queueLimit: 0,
+  enableKeepAlive: true,
+  keepAliveInitialDelay: 0
 });
+
+async function initializeEmptyDatabase() {
+  const [tables] = await pool.query(`SHOW TABLES LIKE 'users'`);
+  if (tables.length > 0) {
+    return;
+  }
+
+  console.log('[Database] Empty database detected. Running initial schema.sql and seed.sql...');
+  const initConn = await mysql.createConnection({
+    ...dbConfig,
+    multipleStatements: true
+  });
+  try {
+    await runSchemaAndSeed(initConn);
+  } finally {
+    await initConn.end();
+  }
+}
 
 export async function ensureSchemaUpdates() {
   const [cols] = await pool.query(`SHOW COLUMNS FROM users LIKE 'status'`);
@@ -87,8 +110,9 @@ export async function ensureSchemaUpdates() {
 export async function testConnection() {
   try {
     const connection = await pool.getConnection();
-    console.log(`[Database] Successfully connected to MySQL database: ${process.env.DB_NAME || 'elearning_platform'}`);
+    console.log(`[Database] Successfully connected to MySQL database: ${dbConfig.database}`);
     connection.release();
+    await initializeEmptyDatabase();
     await ensureSchemaUpdates();
     return true;
   } catch (error) {
