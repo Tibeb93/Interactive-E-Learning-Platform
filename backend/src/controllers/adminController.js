@@ -2,14 +2,10 @@ import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
-import { fileURLToPath } from 'url';
 import pool from '../config/db.js';
+import { THUMBNAILS_DIR } from '../config/paths.js';
 import { sendSuccess, sendError } from '../utils/responseHandler.js';
 import { validatePasswordPolicy } from '../utils/passwordValidator.js';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const THUMBNAILS_DIR = path.resolve(__dirname, '../../../uploads/thumbnails');
 
 const ALLOWED_IMAGE_MIME = {
   'image/png': 'png',
