@@ -41,10 +41,10 @@ INSERT INTO roles (id, name, description) VALUES
 -- -----------------------------------------------------------------------------
 -- 2. USERS (Default password: 'password')
 -- -----------------------------------------------------------------------------
-INSERT INTO users (id, role_id, name, email, password_hash, avatar_url, bio) VALUES
-(1, 1, 'System Administrator', 'admin@elearning.test', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80', 'Platform supervisor and lead systems administrator.'),
-(2, 2, 'Sarah Jenkins', 'instructor@elearning.test', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=256&q=80', 'Senior Full-Stack Developer & Technical Educator with 10+ years of web curriculum experience.'),
-(3, 3, 'Alex Mercer', 'student@elearning.test', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=256&q=80', 'Aspiring software developer pursuing full-stack web certification.');
+INSERT INTO users (id, role_id, name, email, password_hash, avatar_url, bio, email_verified, email_verified_at) VALUES
+(1, 1, 'System Administrator', 'admin@elearning.test', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=256&q=80', 'Platform supervisor and lead systems administrator.', TRUE, NOW()),
+(2, 2, 'Sarah Jenkins', 'instructor@elearning.test', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=256&q=80', 'Senior Full-Stack Developer & Technical Educator with 10+ years of web curriculum experience.', TRUE, NOW()),
+(3, 3, 'Alex Mercer', 'student@elearning.test', '$2a$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi', 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=256&q=80', 'Aspiring software developer pursuing full-stack web certification.', TRUE, NOW());
 
 -- -----------------------------------------------------------------------------
 -- 3. CATEGORIES

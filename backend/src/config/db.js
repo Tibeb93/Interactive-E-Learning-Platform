@@ -139,6 +139,13 @@ export async function ensureSchemaUpdates() {
     );
   }
 
+  // Ensure built-in seeded demo accounts can always log in even when EMAIL_REQUIRE_VERIFICATION=true
+  await pool.query(
+    `UPDATE users
+     SET email_verified = TRUE, email_verified_at = COALESCE(email_verified_at, NOW())
+     WHERE email LIKE '%@elearning.test' AND email_verified = FALSE`
+  );
+
   await pool.query(`
     CREATE TABLE IF NOT EXISTS email_verifications (
       id INT AUTO_INCREMENT PRIMARY KEY,
