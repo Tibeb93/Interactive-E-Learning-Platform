@@ -17,12 +17,15 @@ import {
   UserPlus,
   Search,
   ExternalLink,
-  RefreshCw
+  RefreshCw,
+  Upload,
+  X
 } from 'lucide-react';
 import DashboardShell from '../../components/layout/DashboardShell';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
+import { HERO_BG_PRESETS, DEFAULT_HERO_BG } from '../../utils/heroTheme';
 import AdminUserModal from './AdminUserModal';
 import AdminCourseModal from './AdminCourseModal';
 import api from '../../services/api';
@@ -55,6 +58,7 @@ export default function AdminDashboard() {
   const [updatingCourse, setUpdatingCourse] = useState(null);
   const [reviewingRequestId, setReviewingRequestId] = useState(null);
   const [savingSettings, setSavingSettings] = useState(false);
+  const [uploadingHeroBg, setUploadingHeroBg] = useState(false);
 
   // User search/filter & modal states
   const [userSearch, setUserSearch] = useState('');
@@ -273,6 +277,36 @@ export default function AdminDashboard() {
     } finally {
       setSavingSettings(false);
     }
+  };
+
+  const handleUploadHeroBgImage = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error('Background image must be 5MB or smaller.');
+      return;
+    }
+
+    setUploadingHeroBg(true);
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const res = await api.post('/admin/upload-thumbnail', { dataUrl: reader.result });
+        if (res.data.success) {
+          setSettingDraft((prev) => ({ ...prev, hero_bg_image: res.data.data.url }));
+          toast.success('Hero background image uploaded! Click "Save & Apply Live" to publish.');
+        }
+      } catch (err) {
+        toast.error(err.response?.data?.error || 'Failed to upload background image');
+      } finally {
+        setUploadingHeroBg(false);
+      }
+    };
+    reader.onerror = () => {
+      setUploadingHeroBg(false);
+      toast.error('Could not read image file');
+    };
+    reader.readAsDataURL(file);
   };
 
   const handleCreateCategory = async (e) => {
@@ -1164,6 +1198,110 @@ export default function AdminDashboard() {
                                   }
                                   className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
                                 />
+                              </div>
+                            ) : item.setting_key === 'hero_bg_color' ? (
+                              <div className="space-y-2">
+                                <label className="block text-xs font-semibold text-slate-700">
+                                  {item.label}
+                                </label>
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="color"
+                                    value={
+                                      /^#[0-9a-f]{6}$/i.test(settingDraft[item.setting_key] || '')
+                                        ? settingDraft[item.setting_key]
+                                        : DEFAULT_HERO_BG
+                                    }
+                                    onChange={(e) =>
+                                      setSettingDraft((prev) => ({
+                                        ...prev,
+                                        [item.setting_key]: e.target.value
+                                      }))
+                                    }
+                                    className="h-9 w-12 rounded-lg border border-slate-200 cursor-pointer p-0.5 bg-white shrink-0"
+                                    title="Pick solid hero background color"
+                                  />
+                                  <input
+                                    type="text"
+                                    value={settingDraft[item.setting_key] ?? ''}
+                                    onChange={(e) =>
+                                      setSettingDraft((prev) => ({
+                                        ...prev,
+                                        [item.setting_key]: e.target.value
+                                      }))
+                                    }
+                                    placeholder="#080c1c or linear-gradient(...)"
+                                    className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs font-mono"
+                                  />
+                                </div>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {HERO_BG_PRESETS.map((preset) => (
+                                    <button
+                                      key={preset.value}
+                                      type="button"
+                                      onClick={() =>
+                                        setSettingDraft((prev) => ({
+                                          ...prev,
+                                          [item.setting_key]: preset.value
+                                        }))
+                                      }
+                                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${
+                                        settingDraft[item.setting_key] === preset.value
+                                          ? 'border-brand-600 bg-brand-50 text-brand-700'
+                                          : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                                      }`}
+                                    >
+                                      <span
+                                        className="h-3 w-3 rounded-full border border-slate-300"
+                                        style={{ backgroundColor: preset.value }}
+                                      />
+                                      {preset.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            ) : item.setting_key === 'hero_bg_image' ? (
+                              <div className="space-y-2">
+                                <label className="block text-xs font-semibold text-slate-700">
+                                  {item.label}
+                                </label>
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="text"
+                                    value={settingDraft[item.setting_key] ?? ''}
+                                    onChange={(e) =>
+                                      setSettingDraft((prev) => ({
+                                        ...prev,
+                                        [item.setting_key]: e.target.value
+                                      }))
+                                    }
+                                    placeholder="https://... (leave blank to use background color)"
+                                    className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs"
+                                  />
+                                  <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer shrink-0">
+                                    <Upload className="h-3.5 w-3.5" />
+                                    {uploadingHeroBg ? 'Uploading...' : 'Upload'}
+                                    <input
+                                      type="file"
+                                      accept="image/png,image/jpeg,image/webp,image/gif"
+                                      onChange={handleUploadHeroBgImage}
+                                      disabled={uploadingHeroBg}
+                                      className="hidden"
+                                    />
+                                  </label>
+                                  {settingDraft[item.setting_key] && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setSettingDraft((prev) => ({ ...prev, [item.setting_key]: '' }))
+                                      }
+                                      className="p-2 rounded-xl border border-slate-200 text-slate-500 hover:text-rose-600 hover:bg-rose-50"
+                                      title="Clear background image"
+                                    >
+                                      <X className="h-3.5 w-3.5" />
+                                    </button>
+                                  )}
+                                </div>
                               </div>
                             ) : (
                               <div>

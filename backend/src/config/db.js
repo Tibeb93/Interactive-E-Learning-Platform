@@ -157,6 +157,12 @@ export async function ensureSchemaUpdates() {
       CONSTRAINT fk_email_verifications_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
+
+  await pool.query(
+    `INSERT IGNORE INTO platform_settings (setting_key, setting_value, setting_group, label, setting_type) VALUES
+     ('hero_bg_color', '#080c1c', 'homepage', 'Hero Background Color or Gradient', 'text'),
+     ('hero_bg_image', '', 'homepage', 'Hero Background Image URL (optional)', 'url')`
+  );
 }
 
 export async function testConnection(retries = process.env.NODE_ENV === 'production' ? 5 : 1) {

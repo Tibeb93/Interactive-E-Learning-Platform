@@ -4,15 +4,17 @@ import api from '../services/api';
 const DEFAULT_SETTINGS = {
   site_name: 'CodeLearn',
   site_badge: 'Pro',
-  site_tagline: 'Interactive Browser Coding & Certification Platform',
+  site_tagline: 'Interactive e-learning platform',
   footer_copyright: '© 2026 CodeLearn. All rights reserved.',
   github_url: '',
-  hero_badge: 'Sandboxed Browser Execution · Automated Rule Evaluation · QR Certificates',
-  hero_title: 'Learn to Code with Live Browser Practice',
+  hero_badge: 'Sandboxed browser execution · Automatic checking · QR certificates',
+  hero_title: 'Code it. Run it. Get certified.',
   hero_subtitle:
-    'Master modern web development through interactive tutorials, an isolated browser code editor, instant rule-based evaluations, and verifiable PDF certificates.',
-  hero_cta_primary: 'Browse Curriculum',
-  hero_cta_secondary: 'Create Free Account',
+    'The hands-on way to learn HTML, CSS and JavaScript, with feedback on every exercise.',
+  hero_cta_primary: 'Browse curriculum',
+  hero_cta_secondary: 'Try live sandbox',
+  hero_bg_color: '#080c1c',
+  hero_bg_image: '',
   cta_banner_title: 'Ready to Master Modern Web Development?',
   cta_banner_subtitle:
     'Write code in the isolated browser editor, pass automated challenges, and earn verifiable credentials.',

@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
+import { getHeroStyle, isLightHero } from '../../utils/heroTheme';
 import {
   Code2,
   BookOpen,
@@ -65,17 +66,31 @@ export default function Navbar() {
   };
 
   const isActive = (path) => location.pathname === path;
+  const isHomeDark = location.pathname === '/' && !isLightHero(settings);
+  const homeHeaderStyle =
+    isHomeDark && !settings.hero_bg_image && !settings.hero_bg_color?.includes('gradient(')
+      ? { backgroundColor: settings.hero_bg_color?.trim() || '#080c1c' }
+      : isHomeDark
+      ? { ...getHeroStyle(settings), backgroundImage: undefined, backgroundColor: '#080c1c' }
+      : undefined;
 
   return (
-    <header className="bg-white/95 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-50">
+    <header
+      style={homeHeaderStyle}
+      className={`sticky top-0 z-50 border-b transition-colors print:hidden ${
+        isHomeDark
+          ? 'border-white/10 text-white'
+          : 'bg-white/95 backdrop-blur-md border-slate-200/80'
+      }`}
+    >
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16 gap-4">
           {/* 1. Brand Logo */}
           <Link to="/" className="flex items-center gap-2.5 shrink-0 group">
-            <div className="h-8 w-8 bg-brand-600 group-hover:bg-brand-700 text-white rounded-xl flex items-center justify-center transition-colors shadow-xs">
+            <div className="h-8 w-8 bg-brand-600 group-hover:bg-brand-500 text-white rounded-xl flex items-center justify-center transition-colors shadow-xs">
               <Code2 className="h-4 w-4" />
             </div>
-            <span className="font-extrabold text-lg tracking-tight text-slate-900">
+            <span className={`font-extrabold text-lg tracking-tight ${isHomeDark ? 'text-white' : 'text-slate-900'}`}>
               {settings.site_name || 'CodeLearn'}
             </span>
           </Link>
@@ -85,10 +100,12 @@ export default function Navbar() {
             <nav className="flex items-center gap-1">
               <Link
                 to="/courses"
-                className={`px-3.5 py-2 text-sm font-semibold rounded-lg transition-colors whitespace-nowrap ${
-                  isActive('/courses')
-                    ? 'text-brand-600 bg-brand-50'
-                    : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100/80'
+                className={`px-3.5 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                  isHomeDark
+                    ? 'text-slate-300 hover:text-white hover:bg-white/10'
+                    : isActive('/courses')
+                    ? 'text-brand-600 bg-brand-50 font-semibold'
+                    : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100/80 font-semibold'
                 }`}
               >
                 Courses
@@ -99,7 +116,11 @@ export default function Navbar() {
                 <button
                   type="button"
                   onClick={() => setCatMenuOpen((p) => !p)}
-                  className="inline-flex items-center gap-1 px-3.5 py-2 text-sm font-semibold rounded-lg text-slate-700 hover:text-slate-900 hover:bg-slate-100/80 transition-colors whitespace-nowrap"
+                  className={`inline-flex items-center gap-1 px-3.5 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                    isHomeDark
+                      ? 'text-slate-300 hover:text-white hover:bg-white/10'
+                      : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100/80 font-semibold'
+                  }`}
                 >
                   <span>Categories</span>
                   <ChevronDown className={`h-3.5 w-3.5 transition-transform ${catMenuOpen ? 'rotate-180' : ''}`} />
@@ -127,10 +148,12 @@ export default function Navbar() {
               {settings.enable_public_verify && (
                 <Link
                   to="/verify"
-                  className={`px-3.5 py-2 text-sm font-semibold rounded-lg transition-colors whitespace-nowrap ${
-                    location.pathname.startsWith('/verify')
-                      ? 'text-brand-600 bg-brand-50'
-                      : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100/80'
+                  className={`px-3.5 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                    isHomeDark
+                      ? 'text-slate-300 hover:text-white hover:bg-white/10'
+                      : location.pathname.startsWith('/verify')
+                      ? 'text-brand-600 bg-brand-50 font-semibold'
+                      : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100/80 font-semibold'
                   }`}
                 >
                   Verify certificate
@@ -140,10 +163,12 @@ export default function Navbar() {
               {isAuthenticated && (
                 <Link
                   to="/dashboard"
-                  className={`px-3.5 py-2 text-sm font-semibold rounded-lg transition-colors whitespace-nowrap ${
-                    isActive('/dashboard')
-                      ? 'text-brand-600 bg-brand-50'
-                      : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100/80'
+                  className={`px-3.5 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                    isHomeDark
+                      ? 'text-slate-300 hover:text-white hover:bg-white/10'
+                      : isActive('/dashboard')
+                      ? 'text-brand-600 bg-brand-50 font-semibold'
+                      : 'text-slate-700 hover:text-slate-900 hover:bg-slate-100/80 font-semibold'
                   }`}
                 >
                   Dashboard
@@ -174,12 +199,16 @@ export default function Navbar() {
                 <div className="relative" ref={userMenuRef}>
                   <button
                     onClick={() => setUserMenuOpen(!userMenuOpen)}
-                    className="flex items-center gap-2 p-1 pl-1.5 pr-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 transition-colors"
+                    className={`flex items-center gap-2 p-1 pl-1.5 pr-2.5 rounded-xl border transition-colors ${
+                      isHomeDark
+                        ? 'border-white/15 bg-white/5 hover:bg-white/10'
+                        : 'border-slate-200 hover:bg-slate-50'
+                    }`}
                   >
                     <div className="h-7 w-7 rounded-lg bg-brand-600 text-white font-bold text-xs flex items-center justify-center">
                       {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
                     </div>
-                    <span className="text-xs font-semibold text-slate-800 max-w-[100px] truncate">
+                    <span className={`text-xs font-semibold max-w-[100px] truncate ${isHomeDark ? 'text-white' : 'text-slate-800'}`}>
                       {user.name}
                     </span>
                     <ChevronDown
@@ -246,14 +275,22 @@ export default function Navbar() {
               <div className="flex items-center gap-2.5">
                 <Link
                   to="/login"
-                  className="bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-semibold text-sm px-4 py-2 rounded-xl transition-colors"
+                  className={`font-semibold text-sm px-4 py-2 rounded-xl transition-colors border ${
+                    isHomeDark
+                      ? 'border-white/20 text-white hover:bg-white/10'
+                      : 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800'
+                  }`}
                 >
                   Log in
                 </Link>
                 {settings.enable_registration && (
                   <Link
                     to="/register"
-                    className="bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm px-4 py-2 rounded-xl transition-colors shadow-xs"
+                    className={`font-semibold text-sm px-4 py-2 rounded-xl transition-colors shadow-xs ${
+                      isHomeDark
+                        ? 'bg-white text-slate-900 hover:bg-slate-100'
+                        : 'bg-brand-600 hover:bg-brand-700 text-white'
+                    }`}
                   >
                     Register
                   </Link>
@@ -266,7 +303,11 @@ export default function Navbar() {
           <div className="flex md:hidden items-center">
             <button
               onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100"
+              className={`p-2 rounded-xl ${
+                isHomeDark
+                  ? 'text-slate-200 hover:text-white hover:bg-white/10'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+              }`}
               aria-label="Toggle Navigation Menu"
             >
               {isMobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import {
   Play,
   ArrowRight,
@@ -8,68 +8,73 @@ import {
   Code2,
   Award,
   ShieldCheck,
-  AlertCircle,
-  Eye,
-  EyeOff
+  Terminal,
+  RotateCcw
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
+import { getHeroStyle, isLightHero } from '../../utils/heroTheme';
 import api from '../../services/api';
+
+const HERO_SANDBOX_DEFAULT = {
+  html: `<div class="card">\n  <h3>Interactive Preview</h3>\n  <p>Edit HTML, CSS or JS and click Run Code.</p>\n</div>`,
+  css: `/* style.css */\n.card {\n  display: grid;\n  gap: 12px;\n  padding: 20px;\n  border-radius: 12px;\n  background: #ffffff;\n  border: 1px solid #e2e8f0;\n  font-family: sans-serif;\n}\n.card h3 { margin: 0; color: #0f172a; }\n.card p { margin: 0; color: #475569; font-size: 14px; }`,
+  js: `// app.js\nconsole.log("Sandbox ready!");`
+};
 
 const EXAMPLE_CODE_BY_CATEGORY = {
   html: {
     label: 'HTML Example',
-    glyph: '<html>',
+    glyph: '</> HTML',
     html: `<!DOCTYPE html>\n<html>\n<head>\n  <title>HTML Tutorial</title>\n</head>\n<body>\n  <h1>This is a Heading</h1>\n  <p>This is a paragraph.</p>\n</body>\n</html>`,
     css: `body { font-family: sans-serif; padding: 20px; }\nh1 { color: #4f46e5; }`,
     js: ''
   },
   css: {
     label: 'CSS Example',
-    glyph: '{ css }',
+    glyph: '</> CSS',
     html: `<div class="card">\n  <h2>Styled Card</h2>\n  <p>Built with clean CSS3 rules.</p>\n</div>`,
     css: `body { font-family: sans-serif; background: #f8fafc; padding: 20px; }\n.card {\n  background: white;\n  padding: 20px;\n  border-radius: 12px;\n  border: 1px solid #e2e8f0;\n}`,
     js: ''
   },
   javascript: {
     label: 'JavaScript Example',
-    glyph: 'JS ( )',
+    glyph: '</> JavaScript',
     html: `<h2 id="demo">Click the button</h2>\n<button onclick="greet()">Click Me</button>`,
     css: `body { font-family: sans-serif; padding: 20px; }\nbutton { background: #4f46e5; color: white; border: none; padding: 10px 18px; border-radius: 8px; cursor: pointer; }`,
     js: `function greet() {\n  document.getElementById("demo").innerHTML = "Hello Developer!";\n}`
   }
 };
 
-function getCourseGlyph(slug) {
-  if (!slug) return '<code />';
-  const s = slug.toLowerCase();
-  if (s.includes('html')) return '<html>';
-  if (s.includes('css')) return '{ css }';
-  if (s.includes('js') || s.includes('javascript')) return 'JS ( )';
-  return `<${slug.slice(0, 6)} />`;
+function getCourseBadgeGlyph(slug, categoryName) {
+  const s = (slug || categoryName || '').toLowerCase();
+  if (s.includes('html')) return '</> HTML';
+  if (s.includes('css')) return '</> CSS';
+  if (s.includes('js') || s.includes('javascript')) return '</> JavaScript';
+  return `</> ${(categoryName || 'Code').split(' ')[0]}`;
+}
+
+function formatDurationHours(minutes) {
+  const mins = Number(minutes) || 60;
+  const hrs = Math.max(1, Math.round(mins / 60));
+  return `${hrs} h`;
 }
 
 export default function HomePage() {
-  const { user, isAuthenticated, login } = useAuth();
-  const { settings, categories, stats, recentReviews } = useSettings();
-  const navigate = useNavigate();
+  const { isAuthenticated, user } = useAuth();
+  const { settings, stats, recentReviews } = useSettings();
 
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [heroSearch, setHeroSearch] = useState('');
   const [failedThumbIds, setFailedThumbIds] = useState({});
 
-  // Embedded Welcome Back login state
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [loginError, setLoginError] = useState('');
-  const [unverifiedEmail, setUnverifiedEmail] = useState('');
-  const [resendInfo, setResendInfo] = useState('');
-  const [devVerifyUrl, setDevVerifyUrl] = useState('');
-  const [loggingIn, setLoggingIn] = useState(false);
+  // Hero floating sandbox state (CSS selected by default matching mockup)
+  const [heroTab, setHeroTab] = useState('css');
+  const [heroCode, setHeroCode] = useState(HERO_SANDBOX_DEFAULT);
+  const [heroRendered, setHeroRendered] = useState(HERO_SANDBOX_DEFAULT);
+  const [showHeroOutput, setShowHeroOutput] = useState(false);
 
-  // Interactive Sandbox state (for Try it Yourself)
+  // Full Try-It Playground state below
   const [sandboxTab, setSandboxTab] = useState('html');
   const [sandboxCode, setSandboxCode] = useState(EXAMPLE_CODE_BY_CATEGORY.html);
   const [renderedCode, setRenderedCode] = useState(EXAMPLE_CODE_BY_CATEGORY.html);
@@ -77,7 +82,7 @@ export default function HomePage() {
   useEffect(() => {
     async function loadCourses() {
       try {
-        const res = await api.get('/courses?limit=6');
+        const res = await api.get('/courses?limit=8');
         if (res.data.success) {
           setCourses(res.data.data.courses);
         }
@@ -90,52 +95,9 @@ export default function HomePage() {
     loadCourses();
   }, []);
 
-  const handleHeroSearch = (e) => {
-    e.preventDefault();
-    const q = heroSearch.trim();
-    navigate(q ? `/courses?search=${encodeURIComponent(q)}` : '/courses');
-  };
-
-  const handleInlineLogin = async (e) => {
-    e.preventDefault();
-    setLoginError('');
-    setUnverifiedEmail('');
-    setResendInfo('');
-    setDevVerifyUrl('');
-    setLoggingIn(true);
-    try {
-      const res = await login(loginEmail, loginPassword);
-      if (res.success) {
-        if (res.user.role === 'admin') navigate('/admin');
-        else if (res.user.role === 'instructor') navigate('/instructor');
-        else navigate('/dashboard');
-      } else {
-        setLoginError(res.error || 'Invalid credentials.');
-      }
-    } catch (err) {
-      const data = err.response?.data;
-      setLoginError(data?.error || 'Sign in failed. Please check credentials.');
-      if (data?.requiresVerification) {
-        setUnverifiedEmail(data.email || loginEmail);
-      }
-    } finally {
-      setLoggingIn(false);
-    }
-  };
-
-  const handleResendVerification = async () => {
-    if (!unverifiedEmail) return;
-    try {
-      const res = await api.post('/auth/resend-verification', { email: unverifiedEmail });
-      if (res.data.success) {
-        setResendInfo(res.data.message);
-        if (res.data.data?.devVerifyUrl) {
-          setDevVerifyUrl(res.data.data.devVerifyUrl);
-        }
-      }
-    } catch (err) {
-      setResendInfo(err.response?.data?.error || 'Failed to resend verification email.');
-    }
+  const handleRunHeroCode = () => {
+    setHeroRendered({ ...heroCode });
+    setShowHeroOutput(true);
   };
 
   const handleTrySnippet = (slug) => {
@@ -151,275 +113,292 @@ export default function HomePage() {
     return `<!DOCTYPE html><html><head><meta charset="utf-8"/><style>${css}</style></head><body>${html}<script>${js}<\/script></body></html>`;
   };
 
-  const featuredCourses = courses.slice(0, 3);
+  const featuredCourses = courses.slice(0, 4);
+  const lightHero = isLightHero(settings);
+  const heroStyle = getHeroStyle(settings);
+  const dashboardPath =
+    user?.role === 'admin' ? '/admin' : user?.role === 'instructor' ? '/instructor' : '/dashboard';
 
   return (
-    <div className="flex-1 bg-[#f8f9fc]">
-      {/* ================= 1. CLEAN HERO SPLIT + EMBEDDED LOGIN ================= */}
-      <section className="py-12 sm:py-16">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          {/* Left Hero Copy + Search + Topic Chips */}
-          <div className="lg:col-span-7 space-y-5">
-            <span className="inline-block px-3.5 py-1.5 rounded-full bg-brand-100/80 text-brand-700 text-xs font-bold tracking-wide">
-              Learn · Practise · Get certified
-            </span>
+    <div className="flex-1 bg-white">
+      {/* ================= 1. CENTERED HERO + FLOATING SANDBOX ================= */}
+      <section style={heroStyle} className="relative pt-14 sm:pt-16 pb-0 transition-colors">
+        {!lightHero && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_62%,rgba(79,70,229,0.22),transparent_60%)]"
+          />
+        )}
 
-            <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-slate-900 leading-[1.12]">
-              {settings.hero_title || 'Learn to code by writing code.'}
-            </h1>
-
-            <p className="text-base sm:text-lg text-slate-700 max-w-xl leading-relaxed">
-              {settings.hero_subtitle ||
-                'Read short lessons, run HTML, CSS and JavaScript right in your browser, get instant feedback on every exercise, and earn a certificate anyone can verify.'}
-            </p>
-
-            {/* Search Bar */}
-            <form onSubmit={handleHeroSearch} className="max-w-xl flex items-center gap-2.5 pt-1">
-              <input
-                type="text"
-                value={heroSearch}
-                onChange={(e) => setHeroSearch(e.target.value)}
-                placeholder="Search courses, topics or lessons"
-                className="flex-1 px-4 py-3 rounded-xl bg-white border border-slate-300 text-sm text-slate-900 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-brand-600 shadow-2xs"
-              />
-              <button
-                type="submit"
-                className="px-6 py-3 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold transition-colors shadow-xs shrink-0"
-              >
-                Search
-              </button>
-            </form>
-
-            {/* Dynamic Category Filter Pills */}
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              {(categories.length > 0
-                ? categories
-                : [
-                  { id: 1, name: 'HTML', slug: 'html' },
-                  { id: 2, name: 'CSS', slug: 'css' },
-                  { id: 3, name: 'JavaScript', slug: 'javascript' }
-                ]
-              ).map((cat) => (
-                <Link
-                  key={cat.id}
-                  to={`/courses?category=${cat.slug}`}
-                  className="px-4 py-1.5 rounded-full bg-white border border-slate-300/80 hover:border-brand-400 hover:text-brand-700 text-sm font-medium text-slate-800 transition-colors shadow-2xs"
-                >
-                  {cat.name.replace(/\s+(Fundamentals|& Modern Styling|& DOM Logic)/gi, '')}
-                </Link>
-              ))}
-              <Link
-                to="/courses"
-                className="px-4 py-1.5 rounded-full bg-white border border-slate-300/80 hover:border-brand-400 hover:text-brand-700 text-sm font-semibold text-brand-700 transition-colors shadow-2xs"
-              >
-                All Tracks &rarr;
-              </Link>
-            </div>
+        <div className="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+          {/* Top Pill */}
+          <div
+            className={`inline-flex items-center px-4 py-1.5 rounded-full text-xs font-medium border mb-6 ${
+              lightHero
+                ? 'bg-brand-50 border-brand-200 text-brand-700'
+                : 'bg-white/5 border-white/15 text-slate-300'
+            }`}
+          >
+            {settings.hero_badge || 'Sandboxed browser execution · Automatic checking · QR certificates'}
           </div>
 
-          {/* Right Welcome Back Login Card (or Quick Resume Card if Authenticated) */}
-          <div className="lg:col-span-5">
+          {/* Proportional Standard Professional Headline */}
+          <h1
+            className={`text-4xl sm:text-5xl font-extrabold tracking-tight leading-[1.12] max-w-2xl mx-auto ${
+              lightHero ? 'text-slate-900' : 'text-white'
+            }`}
+          >
+            {settings.hero_title || 'Code it. Run it. Get certified.'}
+          </h1>
+
+          {/* Proportional Subtitle */}
+          <p
+            className={`mt-4 text-base sm:text-[17px] max-w-xl mx-auto leading-relaxed ${
+              lightHero ? 'text-slate-600' : 'text-slate-300'
+            }`}
+          >
+            {settings.hero_subtitle ||
+              'The hands-on way to learn HTML, CSS and JavaScript, with feedback on every exercise.'}
+          </p>
+
+          {/* Dual Centered CTA Buttons */}
+          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              to="/courses"
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-sm font-semibold transition-all shadow-lg shadow-brand-600/25"
+            >
+              {settings.hero_cta_primary || 'Browse curriculum'} <ArrowRight className="h-4 w-4" />
+            </Link>
+
             {isAuthenticated ? (
-              <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-7 space-y-5">
-                <div className="flex items-center gap-3.5">
-                  <div className="h-12 w-12 rounded-2xl bg-brand-600 text-white font-bold text-lg flex items-center justify-center">
-                    {user?.name?.charAt(0).toUpperCase() || 'U'}
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-brand-700 uppercase tracking-wider">Signed in as {user?.role}</p>
-                    <h2 className="text-xl font-extrabold text-slate-900">Welcome back, {user?.name}</h2>
-                  </div>
+              <Link
+                to={dashboardPath}
+                className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border transition-colors ${
+                  lightHero
+                    ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800'
+                    : 'bg-white/5 hover:bg-white/10 border-white/15 text-white'
+                }`}
+              >
+                Open Dashboard
+              </Link>
+            ) : settings.enable_hero_sandbox ? (
+              <a
+                href="#try-it-sandbox"
+                className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border transition-colors ${
+                  lightHero
+                    ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800'
+                    : 'bg-white/5 hover:bg-white/10 border-white/15 text-white'
+                }`}
+              >
+                {settings.hero_cta_secondary || 'Try live sandbox'}
+              </a>
+            ) : null}
+          </div>
+
+          {/* Floating Overlapping Sandbox Card */}
+          <div className="relative z-10 max-w-xl mx-auto mt-10 -mb-24 sm:-mb-28 text-left">
+            <div className="rounded-2xl bg-[#0d1226] border border-slate-700/70 shadow-2xl shadow-brand-950/30 overflow-hidden">
+              {/* Top Chrome Bar */}
+              <div className="px-4 py-3 bg-[#111730] border-b border-slate-800/80 flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-rose-500" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-amber-400" />
+                  <span className="h-2.5 w-2.5 rounded-full bg-emerald-400" />
                 </div>
-                <p className="text-sm text-slate-600 leading-relaxed">
-                  Pick up where you left off, run live sandbox challenges, or check your earned certificates.
-                </p>
-                <div className="space-y-2.5">
-                  <Link
-                    to={user?.role === 'admin' ? '/admin' : user?.role === 'instructor' ? '/instructor' : '/dashboard'}
-                    className="w-full py-3 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl text-sm flex items-center justify-center gap-2 transition-colors"
-                  >
-                    Open {user?.role === 'admin' ? 'Admin Console' : user?.role === 'instructor' ? 'Instructor Studio' : 'My Dashboard'} <ArrowRight className="h-4 w-4" />
-                  </Link>
-                  <Link
-                    to="/courses"
-                    className="w-full py-3 bg-white hover:bg-slate-50 border border-slate-300 text-slate-800 font-semibold rounded-xl text-sm flex items-center justify-center gap-2 transition-colors"
-                  >
-                    Browse All Courses
-                  </Link>
-                </div>
+                <span className="text-xs font-mono text-slate-400 flex items-center gap-1">
+                  <Terminal className="h-3.5 w-3.5 text-slate-400" /> sandbox
+                </span>
               </div>
-            ) : (
-              <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-7">
-                <h2 className="text-xl font-extrabold text-slate-900">Welcome back</h2>
-                <p className="text-sm text-slate-600 mt-1 mb-5">Log in to continue your lessons.</p>
 
-                {loginError && (
-                  <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium space-y-1.5">
-                    <div className="flex items-center gap-2">
-                      <AlertCircle className="h-4 w-4 shrink-0" />
-                      <span>{loginError}</span>
-                    </div>
-                    {unverifiedEmail && (
-                      <div className="flex flex-wrap items-center gap-3 pt-1">
-                        <button
-                          type="button"
-                          onClick={handleResendVerification}
-                          className="font-bold text-brand-600 hover:underline"
-                        >
-                          Resend verification email
-                        </button>
-                        {devVerifyUrl && (
-                          <Link to={devVerifyUrl} className="font-bold text-slate-900 underline">
-                            Verify now (Local Dev)
-                          </Link>
-                        )}
-                      </div>
-                    )}
-                    {resendInfo && <p className="text-slate-700">{resendInfo}</p>}
-                  </div>
-                )}
+              {/* Language Tabs */}
+              <div className="px-4 pt-3 pb-2 flex items-center justify-between">
+                <div className="flex items-center gap-1.5">
+                  {[
+                    { key: 'html', label: 'HTML' },
+                    { key: 'css', label: 'CSS' },
+                    { key: 'js', label: 'JS' }
+                  ].map((tab) => (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => {
+                        setHeroTab(tab.key);
+                        setShowHeroOutput(false);
+                      }}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
+                        heroTab === tab.key && !showHeroOutput
+                          ? 'bg-brand-600 text-white'
+                          : 'text-slate-400 hover:text-white hover:bg-white/5'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
 
-                <form onSubmit={handleInlineLogin} className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-800 mb-1.5">Email address</label>
-                    <input
-                      type="email"
-                      required
-                      value={loginEmail}
-                      onChange={(e) => setLoginEmail(e.target.value)}
-                      placeholder="you@example.com"
-                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-sm font-semibold text-slate-800 mb-1.5">Password</label>
-                    <div className="relative">
-                      <input
-                        type={showPassword ? 'text' : 'password'}
-                        required
-                        value={loginPassword}
-                        onChange={(e) => setLoginPassword(e.target.value)}
-                        placeholder="Your password"
-                        className="w-full px-3.5 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-brand-600"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((p) => !p)}
-                        className="absolute right-3 top-3 text-slate-500 hover:text-slate-700"
-                        aria-label="Toggle password visibility"
-                      >
-                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
-                    </div>
-                    <div className="mt-1.5 text-right">
-                      <Link to="/forgot-password" className="text-xs font-semibold text-brand-600 hover:underline">
-                        Forgot password?
-                      </Link>
-                    </div>
-                  </div>
-
+                {showHeroOutput && (
                   <button
-                    type="submit"
-                    disabled={loggingIn}
-                    className="w-full py-3 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl text-sm transition-colors shadow-xs"
+                    type="button"
+                    onClick={() => setShowHeroOutput(false)}
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-slate-300 hover:text-white"
                   >
-                    {loggingIn ? 'Logging in...' : 'Log in'}
+                    <RotateCcw className="h-3.5 w-3.5" /> Edit code
                   </button>
-                </form>
-
-                {settings.enable_registration && (
-                  <div className="mt-5 pt-4 border-t border-slate-200/80 space-y-2 text-xs text-slate-600">
-                    <p>
-                      New here?{' '}
-                      <Link to="/register" className="font-bold text-brand-600 hover:underline">
-                        Create a student account
-                      </Link>
-                    </p>
-                    <p>
-                      Teaching a course?{' '}
-                      <Link to="/register?role=instructor" className="font-bold text-brand-600 hover:underline">
-                        Request an instructor account
-                      </Link>
-                    </p>
-                  </div>
                 )}
               </div>
-            )}
+
+              {/* Code Editor / Live Preview */}
+              {showHeroOutput ? (
+                <div className="px-4 pb-3">
+                  <iframe
+                    title="Hero Sandbox Preview"
+                    sandbox="allow-scripts"
+                    srcDoc={buildDoc(heroRendered.html, heroRendered.css, heroRendered.js)}
+                    className="w-full h-44 rounded-xl bg-white border border-slate-800"
+                  />
+                </div>
+              ) : (
+                <div className="px-4 pb-2">
+                  <textarea
+                    value={heroCode[heroTab]}
+                    onChange={(e) =>
+                      setHeroCode((prev) => ({ ...prev, [heroTab]: e.target.value }))
+                    }
+                    spellCheck="false"
+                    aria-label="Hero sandbox editor"
+                    className="w-full h-44 bg-transparent text-slate-200 font-mono text-[13px] leading-relaxed focus:outline-none resize-none"
+                  />
+                </div>
+              )}
+
+              {/* Bottom Bar */}
+              <div className="px-4 py-3 bg-[#0a0f20] border-t border-slate-800/80 flex items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2 text-xs font-medium text-emerald-400">
+                  <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                  Isolated browser sandbox
+                </span>
+                <button
+                  type="button"
+                  onClick={handleRunHeroCode}
+                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-500 text-white text-xs font-semibold transition-colors"
+                >
+                  Run Code
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* ================= 2. FEATURED COURSES GRID (WITH REAL THUMBNAILS) ================= */}
-      <section className="py-10">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h2 className="text-2xl font-extrabold text-slate-900">Featured courses</h2>
-              <p className="text-sm text-slate-600 mt-0.5">Hands-on coding tracks with live sandbox exercises and certificates.</p>
+      {/* ================= 2. VALUE PILLARS (1 · 2 · 3) ================= */}
+      <section className="pt-36 sm:pt-40 pb-14 bg-white">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="mb-8">
+            <h2 className="text-2xl sm:text-[28px] font-extrabold text-slate-900 tracking-tight">
+              Everything you need to learn by doing
+            </h2>
+            <p className="text-sm sm:text-base text-slate-500 mt-1.5">
+              Built around practice, feedback and proof of completion.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+            <div className="p-6 rounded-2xl border border-slate-200/90 bg-white shadow-2xs">
+              <div className="h-8 w-8 rounded-lg bg-brand-50 text-brand-700 text-sm font-bold flex items-center justify-center mb-4">
+                1
+              </div>
+              <h3 className="text-base font-bold text-slate-900">Write code in the browser</h3>
+              <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+                An editor with HTML, CSS and JavaScript tabs runs your code safely inside an isolated sandbox.
+              </p>
             </div>
-            <Link to="/courses" className="text-sm font-bold text-brand-600 hover:text-brand-700 shrink-0">
-              Browse all courses &rarr;
+
+            <div className="p-6 rounded-2xl border border-slate-200/90 bg-white shadow-2xs">
+              <div className="h-8 w-8 rounded-lg bg-brand-50 text-brand-700 text-sm font-bold flex items-center justify-center mb-4">
+                2
+              </div>
+              <h3 className="text-base font-bold text-slate-900">Instant, automatic feedback</h3>
+              <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+                Each exercise is checked against rules and tells you exactly which checks passed.
+              </p>
+            </div>
+
+            <div className="p-6 rounded-2xl border border-slate-200/90 bg-white shadow-2xs">
+              <div className="h-8 w-8 rounded-lg bg-brand-50 text-brand-700 text-sm font-bold flex items-center justify-center mb-4">
+                3
+              </div>
+              <h3 className="text-base font-bold text-slate-900">Certificates anyone can verify</h3>
+              <p className="text-sm text-slate-600 mt-2 leading-relaxed">
+                Finish a course and download a PDF with a QR code that links to a public check page.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ================= 3. FEATURED COURSES ================= */}
+      <section className="py-10 pb-16 bg-white">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex items-end justify-between gap-4 mb-6">
+            <div>
+              <h2 className="text-2xl sm:text-[28px] font-extrabold text-slate-900 tracking-tight">
+                Featured courses
+              </h2>
+              <p className="text-sm sm:text-base text-slate-500 mt-1">
+                Pick a track and start today.
+              </p>
+            </div>
+            <Link to="/courses" className="text-sm font-semibold text-brand-600 hover:text-brand-700 shrink-0">
+              Browse all &rarr;
             </Link>
           </div>
 
           {!loading && featuredCourses.length > 0 && (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div
+              className={`grid grid-cols-1 sm:grid-cols-2 ${
+                featuredCourses.length >= 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
+              } gap-5`}
+            >
               {featuredCourses.map((course) => {
                 const showImage = Boolean(course.thumbnail_url) && !failedThumbIds[course.id];
+                const shortCat = course.category_name?.split(' ')[0] || 'Track';
 
                 return (
                   <Link
                     key={course.id}
                     to={`/courses/${course.id}`}
-                    className="group bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs hover:shadow-md hover:border-brand-300 transition-all flex flex-col justify-between"
+                    className="group rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs hover:shadow-md hover:border-brand-300 transition-all flex flex-col justify-between"
                   >
                     <div>
-                      <div className="h-44 w-full bg-[#eef2ff] relative overflow-hidden">
-                        {showImage ? (
+                      <div className="h-32 w-full bg-[#0a0f24] relative overflow-hidden">
+                        {showImage && (
                           <img
                             src={course.thumbnail_url}
                             alt={course.title}
                             onError={() =>
                               setFailedThumbIds((prev) => ({ ...prev, [course.id]: true }))
                             }
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            className="w-full h-full object-cover opacity-35 group-hover:scale-105 transition-transform duration-300"
                           />
-                        ) : (
-                          <div className="w-full h-full flex items-center justify-center">
-                            <span className="font-mono text-2xl font-bold text-brand-700">
-                              {getCourseGlyph(course.category_slug)}
-                            </span>
-                          </div>
                         )}
+                        <div className="absolute inset-0 bg-gradient-to-tr from-[#0a0f24] via-[#0a0f24]/70 to-transparent" />
+                        <span className="absolute top-3.5 left-4 font-mono text-xs font-semibold text-slate-200">
+                          {getCourseBadgeGlyph(course.category_slug, course.category_name)}
+                        </span>
                       </div>
 
                       <div className="p-5">
-                        <div className="flex items-center gap-2 mb-3">
-                          <span className="px-2.5 py-1 rounded-full bg-brand-50 text-brand-700 border border-brand-200/70 text-xs font-bold">
-                            {course.category_name?.split(' ')[0] || 'Track'}
-                          </span>
-                          <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold capitalize">
-                            {course.level}
-                          </span>
-                        </div>
-
-                        <h3 className="text-lg font-bold text-slate-900 group-hover:text-brand-600 transition-colors leading-snug">
+                        <span className="inline-block px-2.5 py-0.5 rounded-full bg-brand-50 text-brand-700 text-xs font-semibold">
+                          {shortCat}
+                        </span>
+                        <h3 className="text-base font-bold text-slate-900 group-hover:text-brand-600 transition-colors mt-2.5 line-clamp-1">
                           {course.title}
                         </h3>
-                        <p className="text-sm text-slate-600 mt-2 line-clamp-2 leading-relaxed">
-                          {course.description}
+                        <p className="text-sm text-slate-500 mt-1">
+                          {course.lessons_count ? `${course.lessons_count} lessons · ` : ''}
+                          {formatDurationHours(course.duration_minutes)}
                         </p>
                       </div>
-                    </div>
-
-                    <div className="px-5 py-3.5 bg-slate-50/70 border-t border-slate-100 flex items-center justify-between text-xs">
-                      <span className="font-medium text-slate-600">
-                        Instructor · <strong className="text-slate-800">{course.instructor_name}</strong>
-                      </span>
-                      <span className="font-bold text-brand-600 group-hover:translate-x-0.5 transition-transform">
-                        Open track &rarr;
-                      </span>
                     </div>
                   </Link>
                 );
@@ -429,10 +408,10 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ================= 3. INTERACTIVE TRY-IT SANDBOX ================= */}
+      {/* ================= 4. FULL INTERACTIVE PLAYGROUND ================= */}
       {settings.enable_hero_sandbox && (
-        <section id="try-it-sandbox" className="py-12">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <section id="try-it-sandbox" className="py-12 bg-[#f8f9fc] border-t border-slate-200/70">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
               <div className="p-6 sm:p-7 border-b border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
@@ -469,8 +448,9 @@ export default function HomePage() {
                       <button
                         key={tab}
                         onClick={() => setSandboxTab(tab)}
-                        className={`px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase ${sandboxTab === tab ? 'bg-slate-800 text-white' : 'text-slate-300 hover:text-white'
-                          }`}
+                        className={`px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase ${
+                          sandboxTab === tab ? 'bg-slate-800 text-white' : 'text-slate-300 hover:text-white'
+                        }`}
                       >
                         {tab}
                       </button>
@@ -505,37 +485,37 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* ================= 4. LIVE METRICS, TESTIMONIALS & CTA ================= */}
-      <section className="py-10 pb-16">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+      {/* ================= 5. LIVE METRICS & VERIFIED REVIEWS ================= */}
+      <section className="py-10 pb-14 bg-[#f8f9fc]">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-sm font-semibold text-slate-600">Published Courses</span>
                 <BookOpen className="h-4 w-4 text-brand-600" />
               </div>
-              <div className="text-3xl font-extrabold text-slate-900">{stats.publishedCourses}</div>
+              <div className="text-2xl font-extrabold text-slate-900">{stats.publishedCourses}</div>
             </div>
             <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-sm font-semibold text-slate-600">Interactive Lessons</span>
                 <ShieldCheck className="h-4 w-4 text-brand-600" />
               </div>
-              <div className="text-3xl font-extrabold text-slate-900">{stats.totalLessons}</div>
+              <div className="text-2xl font-extrabold text-slate-900">{stats.totalLessons}</div>
             </div>
             <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-sm font-semibold text-slate-600">Coding Exercises</span>
                 <Code2 className="h-4 w-4 text-brand-600" />
               </div>
-              <div className="text-3xl font-extrabold text-slate-900">{stats.totalExercises}</div>
+              <div className="text-2xl font-extrabold text-slate-900">{stats.totalExercises}</div>
             </div>
             <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-2xs">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-sm font-semibold text-slate-600">Issued Certificates</span>
                 <Award className="h-4 w-4 text-brand-600" />
               </div>
-              <div className="text-3xl font-extrabold text-slate-900">{stats.certificatesIssued}</div>
+              <div className="text-2xl font-extrabold text-slate-900">{stats.certificatesIssued}</div>
             </div>
           </div>
 
@@ -559,41 +539,6 @@ export default function HomePage() {
               ))}
             </div>
           )}
-
-          <div className="rounded-3xl bg-white border border-slate-200 p-8 sm:p-10 flex flex-col md:flex-row md:items-center justify-between gap-6 shadow-2xs">
-            <div>
-              <h2 className="text-2xl font-extrabold text-slate-900">
-                {settings.cta_banner_title || 'Ready to Start Building Real Web Projects?'}
-              </h2>
-              <p className="text-sm text-slate-600 mt-1.5 max-w-xl leading-relaxed">
-                {settings.cta_banner_subtitle ||
-                  'Join thousands of learners writing interactive HTML, CSS, and JavaScript inside our cloud sandbox.'}
-              </p>
-            </div>
-            <div className="flex items-center gap-3 shrink-0">
-              <Link
-                to="/courses"
-                className="px-5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 font-semibold text-sm transition-colors"
-              >
-                Explore Curriculum
-              </Link>
-              {isAuthenticated ? (
-                <Link
-                  to="/dashboard"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm transition-colors"
-                >
-                  Go to Dashboard <ArrowRight className="h-4 w-4" />
-                </Link>
-              ) : settings.enable_registration ? (
-                <Link
-                  to="/register"
-                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white font-semibold text-sm transition-colors"
-                >
-                  Register Free <ArrowRight className="h-4 w-4" />
-                </Link>
-              ) : null}
-            </div>
-          </div>
         </div>
       </section>
     </div>

@@ -13,7 +13,8 @@ export async function getCourses(req, res, next) {
       SELECT c.id, c.title, c.slug, c.description, c.thumbnail_url, c.level, c.duration_minutes, c.status,
              cat.name AS category_name, cat.slug AS category_slug,
              u.name AS instructor_name, u.avatar_url AS instructor_avatar,
-             (SELECT COUNT(*) FROM enrollments WHERE course_id = c.id) AS student_count
+             (SELECT COUNT(*) FROM enrollments WHERE course_id = c.id) AS student_count,
+             (SELECT COUNT(*) FROM lessons l JOIN course_modules cm ON l.module_id = cm.id WHERE cm.course_id = c.id) AS lessons_count
       FROM courses c
       JOIN categories cat ON c.category_id = cat.id
       JOIN users u ON c.instructor_id = u.id

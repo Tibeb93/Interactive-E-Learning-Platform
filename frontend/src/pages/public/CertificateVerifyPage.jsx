@@ -1,12 +1,13 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
-import { Award, CheckCircle2, Download, ShieldCheck, Calendar, Search } from 'lucide-react';
+import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { Award, CheckCircle2, Download, Printer, ShieldCheck, Calendar, Search } from 'lucide-react';
 import { useSettings } from '../../context/SettingsContext';
 import api from '../../services/api';
 
 export default function CertificateVerifyPage() {
   const { code } = useParams();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { settings } = useSettings();
 
   const [lookupCode, setLookupCode] = useState(code || '');
@@ -54,6 +55,17 @@ export default function CertificateVerifyPage() {
     window.open(`${apiBase}/certificates/${code}/pdf`, '_blank');
   };
 
+  const handlePrintCertificate = () => {
+    window.print();
+  };
+
+  useEffect(() => {
+    if (!loading && cert && searchParams.get('print') === '1') {
+      const timer = setTimeout(() => window.print(), 250);
+      return () => clearTimeout(timer);
+    }
+  }, [loading, cert, searchParams]);
+
   if (!settings.enable_public_verify) {
     return (
       <div className="max-w-xl mx-auto py-16 px-4 text-center flex-1">
@@ -69,9 +81,9 @@ export default function CertificateVerifyPage() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-12 flex-1 w-full space-y-8">
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-12 flex-1 w-full space-y-8 print:max-w-none print:p-0 print:space-y-0">
       {/* Functional Verification Lookup Bar */}
-      <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm text-center">
+      <div className="bg-white rounded-3xl border border-slate-200 p-6 sm:p-8 shadow-sm text-center print:hidden">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-semibold mb-3">
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" /> Official Credential Registry
         </div>
@@ -120,8 +132,8 @@ export default function CertificateVerifyPage() {
       )}
 
       {!loading && cert && (
-        <div className="space-y-6">
-          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center justify-between">
+        <div className="space-y-6 print:space-y-0">
+          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center justify-between print:hidden">
             <div className="flex items-center gap-3">
               <CheckCircle2 className="h-6 w-6 text-emerald-600 shrink-0" />
               <div>
@@ -136,7 +148,7 @@ export default function CertificateVerifyPage() {
             </div>
           </div>
 
-          <div className="bg-white rounded-3xl border-2 border-brand-500 p-8 sm:p-12 shadow-md relative overflow-hidden text-center">
+          <div className="bg-white rounded-3xl border-2 border-brand-500 p-8 sm:p-12 shadow-md relative overflow-hidden text-center print:shadow-none print:rounded-2xl print:border-4 print:border-brand-600 print:p-12">
             <div className="text-xs uppercase font-bold tracking-widest text-brand-600 mb-2">
               {settings.site_name || 'CodeLearn'} Certification
             </div>
@@ -170,12 +182,20 @@ export default function CertificateVerifyPage() {
               </div>
             </div>
 
-            <div className="mt-8 flex justify-center">
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-3 print:hidden">
               <button
+                type="button"
+                onClick={handlePrintCertificate}
+                className="inline-flex items-center gap-2 px-6 py-3 bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-xl text-sm shadow transition-all"
+              >
+                <Printer className="h-4 w-4" /> Print Certificate
+              </button>
+              <button
+                type="button"
                 onClick={handleDownloadPDF}
                 className="inline-flex items-center gap-2 px-6 py-3 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl text-sm shadow transition-all"
               >
-                <Download className="h-4 w-4" /> Download Official PDF Certificate
+                <Download className="h-4 w-4" /> Download Official PDF
               </button>
             </div>
           </div>

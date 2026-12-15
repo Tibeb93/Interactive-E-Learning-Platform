@@ -9,7 +9,7 @@ export default function Footer() {
   const { settings } = useSettings();
 
   return (
-    <footer className="bg-white border-t border-slate-200/80 mt-auto">
+    <footer className="bg-white border-t border-slate-200/80 mt-auto print:hidden">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-7 flex flex-col sm:flex-row justify-between items-center gap-3 text-sm text-slate-600">
         <div className="flex flex-wrap items-center gap-1.5 text-center sm:text-left">
           <span className="font-bold text-slate-900">{settings.site_name || 'CodeLearn'}</span>

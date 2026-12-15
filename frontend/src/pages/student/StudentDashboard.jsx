@@ -12,7 +12,8 @@ import {
   HelpCircle,
   ExternalLink,
   Search,
-  Download
+  Download,
+  Printer
 } from 'lucide-react';
 import DashboardShell from '../../components/layout/DashboardShell';
 import { useAuth } from '../../context/AuthContext';
@@ -187,6 +188,13 @@ export default function StudentDashboard() {
               >
                 Download certificate
               </a>
+              <Link
+                to={`/verify/${item.certificate.certificate_code}?print=1`}
+                className="p-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-700"
+                title="Print Certificate"
+              >
+                <Printer className="h-4 w-4" />
+              </Link>
               <Link
                 to={`/verify/${item.certificate.certificate_code}`}
                 className="p-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-600"
@@ -428,14 +436,23 @@ export default function StudentDashboard() {
                               ID {cert.certificate_code}
                             </p>
                           </div>
-                          <a
-                            href={`${API_BASE_URL}/certificates/${cert.certificate_code}/pdf`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="px-3.5 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-bold text-slate-800 shrink-0"
-                          >
-                            Download
-                          </a>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <Link
+                              to={`/verify/${cert.certificate_code}?print=1`}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-bold text-slate-700"
+                              title="Print Certificate"
+                            >
+                              <Printer className="h-3.5 w-3.5" /> Print
+                            </Link>
+                            <a
+                              href={`${API_BASE_URL}/certificates/${cert.certificate_code}/pdf`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="px-3.5 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-xs font-bold text-slate-800"
+                            >
+                              Download
+                            </a>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -539,21 +556,29 @@ export default function StudentDashboard() {
                         </p>
                       </div>
 
-                      <div className="flex items-center justify-between pt-3 border-t border-slate-100">
+                      <div className="flex items-center justify-between pt-3 border-t border-slate-100 gap-2">
                         <Link
                           to={`/verify/${cert.certificate_code}`}
                           className="text-xs font-semibold text-brand-600 hover:underline flex items-center gap-1"
                         >
                           Verify <ExternalLink className="h-3 w-3" />
                         </Link>
-                        <a
-                          href={`${API_BASE_URL}/certificates/${cert.certificate_code}/pdf`}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold"
-                        >
-                          <Download className="h-3.5 w-3.5" /> PDF
-                        </a>
+                        <div className="flex items-center gap-1.5">
+                          <Link
+                            to={`/verify/${cert.certificate_code}?print=1`}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold"
+                          >
+                            <Printer className="h-3.5 w-3.5" /> Print
+                          </Link>
+                          <a
+                            href={`${API_BASE_URL}/certificates/${cert.certificate_code}/pdf`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold"
+                          >
+                            <Download className="h-3.5 w-3.5" /> PDF
+                          </a>
+                        </div>
                       </div>
                     </div>
                   ))}
