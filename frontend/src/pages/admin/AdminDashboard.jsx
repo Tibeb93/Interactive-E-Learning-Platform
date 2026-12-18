@@ -1196,6 +1196,7 @@ export default function AdminDashboard() {
                                       [item.setting_key]: e.target.value
                                     }))
                                   }
+                                  placeholder={group === 'homepage' ? 'Leave blank to hide on homepage' : ''}
                                   className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
                                 />
                               </div>
@@ -1317,6 +1318,7 @@ export default function AdminDashboard() {
                                       [item.setting_key]: e.target.value
                                     }))
                                   }
+                                  placeholder={group === 'homepage' ? 'Leave blank to hide on homepage' : ''}
                                   className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs"
                                 />
                               </div>

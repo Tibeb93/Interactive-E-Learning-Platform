@@ -131,69 +131,78 @@ export default function HomePage() {
         )}
 
         <div className="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          {/* Top Pill */}
-          <div
-            className={`inline-flex items-center px-4 py-1.5 rounded-full text-xs font-medium border mb-6 ${
-              lightHero
-                ? 'bg-brand-50 border-brand-200 text-brand-700'
-                : 'bg-white/5 border-white/15 text-slate-300'
-            }`}
-          >
-            {settings.hero_badge || 'Sandboxed browser execution · Automatic checking · QR certificates'}
-          </div>
+          {/* Top Pill (hidden when Admin clears hero_badge) */}
+          {settings.hero_badge?.trim() && (
+            <div
+              className={`inline-flex items-center px-4 py-1.5 rounded-full text-xs font-medium border mb-6 ${
+                lightHero
+                  ? 'bg-brand-50 border-brand-200 text-brand-700'
+                  : 'bg-white/5 border-white/15 text-slate-300'
+              }`}
+            >
+              {settings.hero_badge}
+            </div>
+          )}
 
-          {/* Proportional Standard Professional Headline */}
-          <h1
-            className={`text-4xl sm:text-5xl font-extrabold tracking-tight leading-[1.12] max-w-2xl mx-auto ${
-              lightHero ? 'text-slate-900' : 'text-white'
-            }`}
-          >
-            {settings.hero_title || 'Code it. Run it. Get certified.'}
-          </h1>
+          {/* Proportional Standard Professional Headline (hidden when Admin clears hero_title) */}
+          {settings.hero_title?.trim() && (
+            <h1
+              className={`text-4xl sm:text-5xl font-extrabold tracking-tight leading-[1.12] max-w-2xl mx-auto ${
+                lightHero ? 'text-slate-900' : 'text-white'
+              }`}
+            >
+              {settings.hero_title}
+            </h1>
+          )}
 
-          {/* Proportional Subtitle */}
-          <p
-            className={`mt-4 text-base sm:text-[17px] max-w-xl mx-auto leading-relaxed ${
-              lightHero ? 'text-slate-600' : 'text-slate-300'
-            }`}
-          >
-            {settings.hero_subtitle ||
-              'The hands-on way to learn HTML, CSS and JavaScript, with feedback on every exercise.'}
-          </p>
+          {/* Proportional Subtitle (hidden when Admin clears hero_subtitle) */}
+          {settings.hero_subtitle?.trim() && (
+            <p
+              className={`mt-4 text-base sm:text-[17px] max-w-xl mx-auto leading-relaxed ${
+                lightHero ? 'text-slate-600' : 'text-slate-300'
+              }`}
+            >
+              {settings.hero_subtitle}
+            </p>
+          )}
 
           {/* Dual Centered CTA Buttons */}
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <Link
-              to="/courses"
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-sm font-semibold transition-all shadow-lg shadow-brand-600/25"
-            >
-              {settings.hero_cta_primary || 'Browse curriculum'} <ArrowRight className="h-4 w-4" />
-            </Link>
+          {(settings.hero_cta_primary?.trim() || isAuthenticated || (settings.enable_hero_sandbox && settings.hero_cta_secondary?.trim())) && (
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+              {settings.hero_cta_primary?.trim() && (
+                <Link
+                  to="/courses"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-500 text-white text-sm font-semibold transition-all shadow-lg shadow-brand-600/25"
+                >
+                  {settings.hero_cta_primary} <ArrowRight className="h-4 w-4" />
+                </Link>
+              )}
 
-            {isAuthenticated ? (
-              <Link
-                to={dashboardPath}
-                className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border transition-colors ${
-                  lightHero
-                    ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800'
-                    : 'bg-white/5 hover:bg-white/10 border-white/15 text-white'
-                }`}
-              >
-                Open Dashboard
-              </Link>
-            ) : settings.enable_hero_sandbox ? (
-              <a
-                href="#try-it-sandbox"
-                className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border transition-colors ${
-                  lightHero
-                    ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800'
-                    : 'bg-white/5 hover:bg-white/10 border-white/15 text-white'
-                }`}
-              >
-                {settings.hero_cta_secondary || 'Try live sandbox'}
-              </a>
-            ) : null}
-          </div>
+              {isAuthenticated ? (
+                <Link
+                  to={dashboardPath}
+                  className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border transition-colors ${
+                    lightHero
+                      ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800'
+                      : 'bg-white/5 hover:bg-white/10 border-white/15 text-white'
+                  }`}
+                >
+                  Open Dashboard
+                </Link>
+              ) : settings.enable_hero_sandbox && settings.hero_cta_secondary?.trim() ? (
+                <a
+                  href="#try-it-sandbox"
+                  className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border transition-colors ${
+                    lightHero
+                      ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800'
+                      : 'bg-white/5 hover:bg-white/10 border-white/15 text-white'
+                  }`}
+                >
+                  {settings.hero_cta_secondary}
+                </a>
+              ) : null}
+            </div>
+          )}
 
           {/* Floating Overlapping Sandbox Card */}
           <div className="relative z-10 max-w-xl mx-auto mt-10 -mb-24 sm:-mb-28 text-left">
