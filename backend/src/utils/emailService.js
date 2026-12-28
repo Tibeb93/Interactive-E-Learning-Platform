@@ -14,7 +14,7 @@ function getSmtpConfig() {
 }
 
 function parseFromHeader(fromValue, fallbackEmail) {
-  const raw = (fromValue || '').trim();
+  const raw = (fromValue || '').trim().replace(/^["']+|["']+$/g, '').trim();
   const match = raw.match(/^(.*?)\s*<([^>]+)>$/);
   if (match) {
     return {
@@ -35,6 +35,41 @@ export function isSmtpConfigured() {
     return false;
   }
   return true;
+}
+
+async function sendViaGmailWebhook({ webhookUrl, secret, to, mailPayload }) {
+  const res = await fetch(webhookUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    redirect: 'follow',
+    body: JSON.stringify({
+      secret: secret || '',
+      to,
+      subject: mailPayload.subject,
+      text: mailPayload.text,
+      html: mailPayload.html,
+      fromName: parseFromHeader(mailPayload.from).name
+    }),
+    signal: AbortSignal.timeout(10000)
+  });
+
+  const bodyText = await res.text().catch(() => '');
+  if (!res.ok) {
+    const err = new Error(`Gmail Web App error (${res.status}): ${bodyText.slice(0, 200)}`);
+    err.code = `GMAIL_WEBHOOK_${res.status}`;
+    throw err;
+  }
+
+  let parsed = null;
+  try {
+    parsed = JSON.parse(bodyText);
+  } catch {
+    throw new Error('Gmail Web App returned invalid response. Ensure Web App access is set to "Anyone".');
+  }
+
+  if (!parsed?.ok) {
+    throw new Error(parsed?.error || 'Gmail Web App rejected email request.');
+  }
 }
 
 async function sendViaBrevoApi({ apiKey, from, to, name, mailPayload }) {
@@ -138,12 +173,24 @@ async function attemptSend(cfg, port, secure, mailPayload) {
  */
 export async function sendVerificationEmail({ to, name, verifyUrl }) {
   const cfg = getSmtpConfig();
+  const gmailWebhookUrl = process.env.GMAIL_WEBHOOK_URL?.trim() || '';
+  const gmailWebhookSecret = process.env.GMAIL_WEBHOOK_SECRET?.trim() || '';
   const brevoApiKey = process.env.BREVO_API_KEY?.trim() || '';
   const resendApiKey = process.env.RESEND_API_KEY?.trim() || '';
   const mailPayload = buildMailPayload(cfg, { to, name, verifyUrl });
 
   try {
-    // 1. Prefer HTTPS Email APIs (port 443 — never blocked on Railway/Render free plans)
+    // 1. Prefer HTTPS Mail Transports (port 443 — never blocked on Railway/Render free plans)
+    if (gmailWebhookUrl) {
+      await sendViaGmailWebhook({
+        webhookUrl: gmailWebhookUrl,
+        secret: gmailWebhookSecret,
+        to,
+        mailPayload
+      });
+      return { sent: true, mode: 'gmail-webhook' };
+    }
+
     if (brevoApiKey) {
       await sendViaBrevoApi({ apiKey: brevoApiKey, from: cfg.from, to, name, mailPayload });
       return { sent: true, mode: 'brevo-api' };

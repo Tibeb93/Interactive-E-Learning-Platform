@@ -31,7 +31,7 @@ async function issueVerificationToken(userId, email, name) {
     [userId, tokenHash]
   );
 
-  const clientUrl = process.env.CLIENT_URL || 'http://localhost:5173';
+  const clientUrl = (process.env.CLIENT_URL || 'http://localhost:5173').trim().replace(/\/+$/, '');
   const verifyPath = `/verify-email?token=${rawToken}`;
   const mailResult = await sendVerificationEmail({
     to: email,
