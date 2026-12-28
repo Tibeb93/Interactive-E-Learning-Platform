@@ -157,11 +157,10 @@ export default function HomePage() {
           {/* Top Pill (hidden when Admin clears hero_badge) */}
           {settings.hero_badge?.trim() && (
             <div
-              className={`inline-flex items-center px-4 py-1.5 rounded-full text-xs font-medium border mb-4 ${
-                lightHero
-                  ? 'bg-brand-50 border-brand-200 text-brand-700'
-                  : 'bg-white/5 border-white/15 text-slate-300'
-              }`}
+              className={`inline-flex items-center px-4 py-1.5 rounded-full text-xs font-medium border mb-4 ${lightHero
+                ? 'bg-brand-50 border-brand-200 text-brand-700'
+                : 'bg-white/5 border-white/15 text-slate-300'
+                }`}
             >
               {settings.hero_badge}
             </div>
@@ -170,9 +169,8 @@ export default function HomePage() {
           {/* Proportional Standard Professional Headline (hidden when Admin clears hero_title) */}
           {settings.hero_title?.trim() && (
             <h1
-              className={`text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.12] max-w-2xl mx-auto ${
-                lightHero ? 'text-slate-900' : 'text-white'
-              }`}
+              className={`text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.12] max-w-2xl mx-auto ${lightHero ? 'text-slate-900' : 'text-white'
+                }`}
             >
               {settings.hero_title}
             </h1>
@@ -181,9 +179,8 @@ export default function HomePage() {
           {/* Proportional Subtitle (hidden when Admin clears hero_subtitle) */}
           {settings.hero_subtitle?.trim() && (
             <p
-              className={`mt-3 text-sm sm:text-base max-w-xl mx-auto leading-relaxed ${
-                lightHero ? 'text-slate-600' : 'text-slate-300'
-              }`}
+              className={`mt-3 text-sm sm:text-base max-w-xl mx-auto leading-relaxed ${lightHero ? 'text-slate-600' : 'text-slate-300'
+                }`}
             >
               {settings.hero_subtitle}
             </p>
@@ -204,22 +201,20 @@ export default function HomePage() {
               {isAuthenticated ? (
                 <Link
                   to={dashboardPath}
-                  className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border transition-colors ${
-                    lightHero
-                      ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800'
-                      : 'bg-white/5 hover:bg-white/10 border-white/15 text-white'
-                  }`}
+                  className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border transition-colors ${lightHero
+                    ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800'
+                    : 'bg-white/5 hover:bg-white/10 border-white/15 text-white'
+                    }`}
                 >
                   Open Dashboard
                 </Link>
               ) : settings.enable_hero_sandbox && settings.hero_cta_secondary?.trim() ? (
                 <a
                   href="#try-it-sandbox"
-                  className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border transition-colors ${
-                    lightHero
-                      ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800'
-                      : 'bg-white/5 hover:bg-white/10 border-white/15 text-white'
-                  }`}
+                  className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border transition-colors ${lightHero
+                    ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800'
+                    : 'bg-white/5 hover:bg-white/10 border-white/15 text-white'
+                    }`}
                 >
                   {settings.hero_cta_secondary}
                 </a>
@@ -257,11 +252,10 @@ export default function HomePage() {
                         setHeroTab(tab.key);
                         setShowHeroOutput(false);
                       }}
-                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                        heroTab === tab.key && !showHeroOutput
-                          ? 'bg-brand-600 text-white'
-                          : 'text-slate-400 hover:text-white hover:bg-white/5'
-                      }`}
+                      className={`px-3 py-1 rounded-lg text-xs font-semibold transition-colors ${heroTab === tab.key && !showHeroOutput
+                        ? 'bg-brand-600 text-white'
+                        : 'text-slate-400 hover:text-white hover:bg-white/5'
+                        }`}
                     >
                       {tab.label}
                     </button>
@@ -376,9 +370,9 @@ export default function HomePage() {
               <h2 className="text-2xl sm:text-[28px] font-extrabold text-slate-900 tracking-tight">
                 Featured courses
               </h2>
-              <p className="text-sm sm:text-base text-slate-500 mt-1">
+              {/* <p className="text-sm sm:text-base text-slate-500 mt-1">
                 Pick a track and start today.
-              </p>
+              </p> */}
             </div>
             <Link to="/courses" className="text-sm font-semibold text-brand-600 hover:text-brand-700 shrink-0">
               Browse all &rarr;
@@ -387,9 +381,8 @@ export default function HomePage() {
 
           {!loading && featuredCourses.length > 0 && (
             <div
-              className={`grid grid-cols-1 sm:grid-cols-2 ${
-                featuredCourses.length >= 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
-              } gap-5`}
+              className={`grid grid-cols-1 sm:grid-cols-2 ${featuredCourses.length >= 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3'
+                } gap-5`}
             >
               {featuredCourses.map((course) => {
                 const showImage = Boolean(course.thumbnail_url) && !failedThumbIds[course.id];
@@ -414,11 +407,10 @@ export default function HomePage() {
                           />
                         )}
                         <div
-                          className={`absolute inset-0 ${
-                            showImage
-                              ? 'bg-gradient-to-t from-black/45 via-transparent to-black/20'
-                              : 'bg-gradient-to-tr from-[#0a0f24] via-[#0a0f24]/70 to-transparent'
-                          }`}
+                          className={`absolute inset-0 ${showImage
+                            ? 'bg-gradient-to-t from-black/45 via-transparent to-black/20'
+                            : 'bg-gradient-to-tr from-[#0a0f24] via-[#0a0f24]/70 to-transparent'
+                            }`}
                         />
                         <span className="absolute top-3 left-3 font-mono text-xs font-semibold text-white bg-[#0a0f24]/80 backdrop-blur-xs px-2.5 py-1 rounded-lg border border-white/10">
                           {getCourseBadgeGlyph(course.category_slug, course.category_name)}
@@ -486,9 +478,8 @@ export default function HomePage() {
                       <button
                         key={tab}
                         onClick={() => setSandboxTab(tab)}
-                        className={`px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase ${
-                          sandboxTab === tab ? 'bg-slate-800 text-white' : 'text-slate-300 hover:text-white'
-                        }`}
+                        className={`px-3.5 py-1.5 rounded-lg text-xs font-bold uppercase ${sandboxTab === tab ? 'bg-slate-800 text-white' : 'text-slate-300 hover:text-white'
+                          }`}
                       >
                         {tab}
                       </button>
