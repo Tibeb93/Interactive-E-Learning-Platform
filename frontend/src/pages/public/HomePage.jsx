@@ -126,6 +126,17 @@ export default function HomePage() {
   const heroBaseStyle = getHeroBaseStyle(settings);
   const dashboardPath =
     user?.role === 'admin' ? '/admin' : user?.role === 'instructor' ? '/instructor' : '/dashboard';
+  const secondaryCtaText = settings.hero_cta_secondary?.trim() || '';
+  const isRegisterSecondaryCta = /account|register|sign\s*up/i.test(secondaryCtaText);
+  const showSecondaryCta = Boolean(
+    secondaryCtaText &&
+      (isRegisterSecondaryCta ? settings.enable_registration : settings.enable_hero_sandbox)
+  );
+  const secondaryCtaClass = `inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border transition-colors ${
+    lightHero
+      ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800'
+      : 'bg-white/5 hover:bg-white/10 border-white/15 text-white'
+  }`;
 
   return (
     <div className="flex-1 bg-white">
@@ -187,7 +198,7 @@ export default function HomePage() {
           )}
 
           {/* Dual Centered CTA Buttons */}
-          {(settings.hero_cta_primary?.trim() || isAuthenticated || (settings.enable_hero_sandbox && settings.hero_cta_secondary?.trim())) && (
+          {(settings.hero_cta_primary?.trim() || isAuthenticated || showSecondaryCta) && (
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
               {settings.hero_cta_primary?.trim() && (
                 <Link
@@ -199,24 +210,16 @@ export default function HomePage() {
               )}
 
               {isAuthenticated ? (
-                <Link
-                  to={dashboardPath}
-                  className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border transition-colors ${lightHero
-                    ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800'
-                    : 'bg-white/5 hover:bg-white/10 border-white/15 text-white'
-                    }`}
-                >
+                <Link to={dashboardPath} className={secondaryCtaClass}>
                   Open Dashboard
                 </Link>
-              ) : settings.enable_hero_sandbox && settings.hero_cta_secondary?.trim() ? (
-                <a
-                  href="#try-it-sandbox"
-                  className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border transition-colors ${lightHero
-                    ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800'
-                    : 'bg-white/5 hover:bg-white/10 border-white/15 text-white'
-                    }`}
-                >
-                  {settings.hero_cta_secondary}
+              ) : isRegisterSecondaryCta && settings.enable_registration ? (
+                <Link to="/register" className={secondaryCtaClass}>
+                  {secondaryCtaText}
+                </Link>
+              ) : !isRegisterSecondaryCta && settings.enable_hero_sandbox && secondaryCtaText ? (
+                <a href="#try-it-sandbox" className={secondaryCtaClass}>
+                  {secondaryCtaText}
                 </a>
               ) : null}
             </div>
