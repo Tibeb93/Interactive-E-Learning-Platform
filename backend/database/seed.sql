@@ -623,6 +623,7 @@ INSERT INTO platform_settings (setting_key, setting_value, setting_group, label,
 ('hero_cta_secondary', 'Try live sandbox', 'homepage', 'Hero Secondary CTA Label', 'text'),
 ('hero_bg_color', '#080c1c', 'homepage', 'Hero Background Color or Gradient', 'text'),
 ('hero_bg_image', '', 'homepage', 'Hero Background Image URL (optional)', 'url'),
+('hero_bg_opacity', '55', 'homepage', 'Hero Image Visibility / Opacity (%)', 'number'),
 ('cta_banner_title', 'Ready to Master Modern Web Development?', 'homepage', 'Bottom CTA Title', 'text'),
 ('cta_banner_subtitle', 'Write code in the isolated browser editor, pass automated challenges, and earn verifiable credentials.', 'homepage', 'Bottom CTA Subtitle', 'textarea'),
 

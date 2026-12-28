@@ -33,6 +33,7 @@ export default function CourseDetailsPage() {
   const [loading, setLoading] = useState(true);
   const [enrolling, setEnrolling] = useState(false);
   const [expandedModules, setExpandedModules] = useState({});
+  const [thumbFailed, setThumbFailed] = useState(false);
 
   // Course reviews state
   const [reviews, setReviews] = useState([]);
@@ -60,6 +61,7 @@ export default function CourseDetailsPage() {
         if (courseRes.data.success) {
           const courseData = courseRes.data.data.course;
           setCourse(courseData);
+          setThumbFailed(false);
           setIsEnrolled(courseRes.data.data.isEnrolled);
           setProgressPercentage(courseRes.data.data.progressPercentage);
 
@@ -201,7 +203,20 @@ export default function CourseDetailsPage() {
         {/* Action Card */}
         <div className="bg-slate-50 border border-slate-200/80 rounded-2xl p-6 flex flex-col justify-between">
           <div>
-            <img src={course.thumbnail_url} alt={course.title} className="rounded-xl h-44 w-full object-cover mb-4" />
+            {course.thumbnail_url && !thumbFailed ? (
+              <img
+                src={course.thumbnail_url}
+                alt={course.title}
+                onError={() => setThumbFailed(true)}
+                className="rounded-xl h-44 w-full object-cover mb-4"
+              />
+            ) : (
+              <div className="rounded-xl h-44 w-full bg-[#0a0f24] flex items-center justify-center mb-4">
+                <span className="font-mono text-sm font-bold text-slate-200">
+                  &lt;/&gt; {course.category_name?.split(' ')[0] || 'CodeLearn'}
+                </span>
+              </div>
+            )}
             {isEnrolled ? (
               <div className="mb-4">
                 <div className="flex justify-between text-xs font-semibold text-slate-600 mb-1">

@@ -13,12 +13,12 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
-import { getHeroStyle, isLightHero } from '../../utils/heroTheme';
+import { getHeroBaseStyle, getHeroImageOpacity, isLightHero } from '../../utils/heroTheme';
 import api from '../../services/api';
 
 const HERO_SANDBOX_DEFAULT = {
   html: `<div class="card">\n  <h3>Interactive Preview</h3>\n  <p>Edit HTML, CSS or JS and click Run Code.</p>\n</div>`,
-  css: `/* style.css */\n.card {\n  display: grid;\n  gap: 12px;\n  padding: 20px;\n  border-radius: 12px;\n  background: #ffffff;\n  border: 1px solid #e2e8f0;\n  font-family: sans-serif;\n}\n.card h3 { margin: 0; color: #0f172a; }\n.card p { margin: 0; color: #475569; font-size: 14px; }`,
+  css: `/* style.css */\n.card {\n  display: grid;\n  gap: 12px;\n  padding: 20px;\n  border-radius: 12px;\n}`,
   js: `// app.js\nconsole.log("Sandbox ready!");`
 };
 
@@ -67,6 +67,11 @@ export default function HomePage() {
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [failedThumbIds, setFailedThumbIds] = useState({});
+  const [heroBgFailed, setHeroBgFailed] = useState(false);
+
+  useEffect(() => {
+    setHeroBgFailed(false);
+  }, [settings.hero_bg_image]);
 
   // Hero floating sandbox state (CSS selected by default matching mockup)
   const [heroTab, setHeroTab] = useState('css');
@@ -114,27 +119,45 @@ export default function HomePage() {
   };
 
   const featuredCourses = courses.slice(0, 4);
+  const heroBgImage = settings.hero_bg_image?.trim();
+  const hasHeroImage = Boolean(heroBgImage) && !heroBgFailed;
+  const heroImageOpacity = getHeroImageOpacity(settings);
   const lightHero = isLightHero(settings);
-  const heroStyle = getHeroStyle(settings);
+  const heroBaseStyle = getHeroBaseStyle(settings);
   const dashboardPath =
     user?.role === 'admin' ? '/admin' : user?.role === 'instructor' ? '/instructor' : '/dashboard';
 
   return (
     <div className="flex-1 bg-white">
-      {/* ================= 1. CENTERED HERO + FLOATING SANDBOX ================= */}
-      <section style={heroStyle} className="relative pt-14 sm:pt-16 pb-0 transition-colors">
-        {!lightHero && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_62%,rgba(79,70,229,0.22),transparent_60%)]"
-          />
-        )}
+      {/* ================= 1. FULL-SCREEN CENTERED HERO + FLOATING SANDBOX ================= */}
+      <section
+        style={heroBaseStyle}
+        className="relative -mt-16 pt-20 sm:pt-24 pb-8 sm:pb-10 min-h-[100svh] flex flex-col justify-center transition-colors"
+      >
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          {hasHeroImage && (
+            <img
+              src={heroBgImage}
+              alt=""
+              onError={() => setHeroBgFailed(true)}
+              style={{ opacity: heroImageOpacity }}
+              className="w-full h-full object-cover object-center transition-opacity duration-300"
+            />
+          )}
+          {hasHeroImage ? (
+            <div className="absolute inset-0 bg-gradient-to-b from-black/25 via-black/15 to-black/45" />
+          ) : (
+            !lightHero && (
+              <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_62%,rgba(79,70,229,0.22),transparent_60%)]" />
+            )
+          )}
+        </div>
 
-        <div className="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+        <div className="relative max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 text-center w-full">
           {/* Top Pill (hidden when Admin clears hero_badge) */}
           {settings.hero_badge?.trim() && (
             <div
-              className={`inline-flex items-center px-4 py-1.5 rounded-full text-xs font-medium border mb-6 ${
+              className={`inline-flex items-center px-4 py-1.5 rounded-full text-xs font-medium border mb-4 ${
                 lightHero
                   ? 'bg-brand-50 border-brand-200 text-brand-700'
                   : 'bg-white/5 border-white/15 text-slate-300'
@@ -147,7 +170,7 @@ export default function HomePage() {
           {/* Proportional Standard Professional Headline (hidden when Admin clears hero_title) */}
           {settings.hero_title?.trim() && (
             <h1
-              className={`text-4xl sm:text-5xl font-extrabold tracking-tight leading-[1.12] max-w-2xl mx-auto ${
+              className={`text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.12] max-w-2xl mx-auto ${
                 lightHero ? 'text-slate-900' : 'text-white'
               }`}
             >
@@ -158,7 +181,7 @@ export default function HomePage() {
           {/* Proportional Subtitle (hidden when Admin clears hero_subtitle) */}
           {settings.hero_subtitle?.trim() && (
             <p
-              className={`mt-4 text-base sm:text-[17px] max-w-xl mx-auto leading-relaxed ${
+              className={`mt-3 text-sm sm:text-base max-w-xl mx-auto leading-relaxed ${
                 lightHero ? 'text-slate-600' : 'text-slate-300'
               }`}
             >
@@ -168,7 +191,7 @@ export default function HomePage() {
 
           {/* Dual Centered CTA Buttons */}
           {(settings.hero_cta_primary?.trim() || isAuthenticated || (settings.enable_hero_sandbox && settings.hero_cta_secondary?.trim())) && (
-            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
               {settings.hero_cta_primary?.trim() && (
                 <Link
                   to="/courses"
@@ -204,8 +227,8 @@ export default function HomePage() {
             </div>
           )}
 
-          {/* Floating Overlapping Sandbox Card */}
-          <div className="relative z-10 max-w-xl mx-auto mt-10 -mb-24 sm:-mb-28 text-left">
+          {/* Floating Sandbox Card */}
+          <div className="relative z-10 max-w-2xl mx-auto mt-6 text-left">
             <div className="rounded-2xl bg-[#0d1226] border border-slate-700/70 shadow-2xl shadow-brand-950/30 overflow-hidden">
               {/* Top Chrome Bar */}
               <div className="px-4 py-3 bg-[#111730] border-b border-slate-800/80 flex items-center justify-between">
@@ -263,7 +286,7 @@ export default function HomePage() {
                     title="Hero Sandbox Preview"
                     sandbox="allow-scripts"
                     srcDoc={buildDoc(heroRendered.html, heroRendered.css, heroRendered.js)}
-                    className="w-full h-44 rounded-xl bg-white border border-slate-800"
+                    className="w-full h-40 sm:h-44 rounded-xl bg-white border border-slate-800"
                   />
                 </div>
               ) : (
@@ -275,7 +298,7 @@ export default function HomePage() {
                     }
                     spellCheck="false"
                     aria-label="Hero sandbox editor"
-                    className="w-full h-44 bg-transparent text-slate-200 font-mono text-[13px] leading-relaxed focus:outline-none resize-none"
+                    className="w-full h-40 sm:h-44 bg-transparent text-slate-200 font-mono text-[13px] leading-relaxed focus:outline-none resize-none"
                   />
                 </div>
               )}
@@ -300,7 +323,7 @@ export default function HomePage() {
       </section>
 
       {/* ================= 2. VALUE PILLARS (1 · 2 · 3) ================= */}
-      <section className="pt-36 sm:pt-40 pb-14 bg-white">
+      <section className="pt-16 sm:pt-20 pb-14 bg-white">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="mb-8">
             <h2 className="text-2xl sm:text-[28px] font-extrabold text-slate-900 tracking-tight">
@@ -379,7 +402,7 @@ export default function HomePage() {
                     className="group rounded-2xl border border-slate-200/90 bg-white overflow-hidden shadow-2xs hover:shadow-md hover:border-brand-300 transition-all flex flex-col justify-between"
                   >
                     <div>
-                      <div className="h-32 w-full bg-[#0a0f24] relative overflow-hidden">
+                      <div className="h-36 w-full bg-[#0a0f24] relative overflow-hidden">
                         {showImage && (
                           <img
                             src={course.thumbnail_url}
@@ -387,11 +410,17 @@ export default function HomePage() {
                             onError={() =>
                               setFailedThumbIds((prev) => ({ ...prev, [course.id]: true }))
                             }
-                            className="w-full h-full object-cover opacity-35 group-hover:scale-105 transition-transform duration-300"
+                            className="w-full h-full object-cover opacity-90 group-hover:scale-105 transition-transform duration-300"
                           />
                         )}
-                        <div className="absolute inset-0 bg-gradient-to-tr from-[#0a0f24] via-[#0a0f24]/70 to-transparent" />
-                        <span className="absolute top-3.5 left-4 font-mono text-xs font-semibold text-slate-200">
+                        <div
+                          className={`absolute inset-0 ${
+                            showImage
+                              ? 'bg-gradient-to-t from-black/45 via-transparent to-black/20'
+                              : 'bg-gradient-to-tr from-[#0a0f24] via-[#0a0f24]/70 to-transparent'
+                          }`}
+                        />
+                        <span className="absolute top-3 left-3 font-mono text-xs font-semibold text-white bg-[#0a0f24]/80 backdrop-blur-xs px-2.5 py-1 rounded-lg border border-white/10">
                           {getCourseBadgeGlyph(course.category_slug, course.category_name)}
                         </span>
                       </div>

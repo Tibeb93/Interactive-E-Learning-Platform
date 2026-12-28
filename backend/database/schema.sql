@@ -118,7 +118,7 @@ CREATE TABLE courses (
     title VARCHAR(200) NOT NULL,
     slug VARCHAR(220) NOT NULL UNIQUE,
     description TEXT NOT NULL,
-    thumbnail_url VARCHAR(500) NULL,
+    thumbnail_url MEDIUMTEXT NULL,
     objectives JSON NULL,
     level ENUM('beginner', 'intermediate', 'advanced') DEFAULT 'beginner',
     duration_minutes INT DEFAULT 0,
@@ -362,7 +362,7 @@ CREATE INDEX idx_reviews_course ON course_reviews(course_id);
 CREATE TABLE platform_settings (
     id INT AUTO_INCREMENT PRIMARY KEY,
     setting_key VARCHAR(100) NOT NULL UNIQUE,
-    setting_value TEXT NOT NULL,
+    setting_value MEDIUMTEXT NOT NULL,
     setting_group ENUM('branding', 'homepage', 'features', 'assessment') NOT NULL DEFAULT 'branding',
     label VARCHAR(150) NOT NULL,
     setting_type ENUM('text', 'textarea', 'boolean', 'number', 'url') NOT NULL DEFAULT 'text',

@@ -3,6 +3,7 @@
  */
 
 export const DEFAULT_HERO_BG = '#080c1c';
+export const DEFAULT_HERO_IMAGE_OPACITY = 55;
 
 export const HERO_BG_PRESETS = [
   { label: 'Midnight Navy', value: '#080c1c' },
@@ -32,31 +33,46 @@ function parseHexLuminance(color) {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+export function getHeroImageOpacityPercent(settings = {}) {
+  const raw = settings.hero_bg_opacity;
+  if (raw === '' || raw === null || raw === undefined || Number.isNaN(Number(raw))) {
+    return DEFAULT_HERO_IMAGE_OPACITY;
+  }
+  return Math.min(100, Math.max(0, Number(raw)));
+}
+
+export function getHeroImageOpacity(settings = {}) {
+  return getHeroImageOpacityPercent(settings) / 100;
+}
+
 export function isLightHero(settings = {}) {
   const image = settings.hero_bg_image?.trim();
-  if (image) return false;
+  const opacityPercent = getHeroImageOpacityPercent(settings);
+  if (image && opacityPercent > 0) return false;
 
   const bg = settings.hero_bg_color?.trim() || DEFAULT_HERO_BG;
   const lum = parseHexLuminance(bg);
   return lum !== null ? lum > 0.62 : false;
 }
 
-export function getHeroStyle(settings = {}) {
+export function getHeroBaseStyle(settings = {}) {
   const bgColor = settings.hero_bg_color?.trim() || DEFAULT_HERO_BG;
-  const bgImage = settings.hero_bg_image?.trim();
-
-  if (bgImage) {
-    return {
-      backgroundColor: bgColor.startsWith('#') ? bgColor : DEFAULT_HERO_BG,
-      backgroundImage: `linear-gradient(180deg, rgba(8,12,28,0.72) 0%, rgba(8,12,28,0.88) 100%), url("${bgImage}")`,
-      backgroundSize: 'cover',
-      backgroundPosition: 'center'
-    };
-  }
-
   if (bgColor.includes('gradient(')) {
     return { backgroundImage: bgColor };
   }
-
   return { backgroundColor: bgColor };
+}
+
+export function getHeroStyle(settings = {}) {
+  const base = getHeroBaseStyle(settings);
+  const bgImage = settings.hero_bg_image?.trim();
+  if (!bgImage) return base;
+
+  const overlayAlpha = Math.max(0.15, 1 - getHeroImageOpacity(settings) * 0.75);
+  return {
+    backgroundColor: base.backgroundColor || DEFAULT_HERO_BG,
+    backgroundImage: `linear-gradient(180deg, rgba(8,12,28,${overlayAlpha.toFixed(2)}) 0%, rgba(8,12,28,${Math.min(0.92, overlayAlpha + 0.12).toFixed(2)}) 100%), url("${bgImage}")`,
+    backgroundSize: 'cover',
+    backgroundPosition: 'center'
+  };
 }

@@ -462,6 +462,12 @@ export async function getAdminSettings(req, res, next) {
   }
 }
 
+const SETTING_DEFAULTS = {
+  hero_bg_color: { group: 'homepage', label: 'Hero Background Color or Gradient', type: 'text' },
+  hero_bg_image: { group: 'homepage', label: 'Hero Background Image URL (optional)', type: 'url' },
+  hero_bg_opacity: { group: 'homepage', label: 'Hero Image Visibility / Opacity (%)', type: 'number' }
+};
+
 // PUT /api/admin/settings - Bulk update dynamic platform settings
 export async function updateAdminSettings(req, res, next) {
   try {
@@ -472,10 +478,20 @@ export async function updateAdminSettings(req, res, next) {
 
     for (const [key, rawValue] of Object.entries(settings)) {
       const value = rawValue === null || rawValue === undefined ? '' : String(rawValue);
-      await pool.query(
-        `UPDATE platform_settings SET setting_value = ? WHERE setting_key = ?`,
-        [value, key]
-      );
+      const meta = SETTING_DEFAULTS[key];
+      if (meta) {
+        await pool.query(
+          `INSERT INTO platform_settings (setting_key, setting_value, setting_group, label, setting_type)
+           VALUES (?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
+          [key, value, meta.group, meta.label, meta.type]
+        );
+      } else {
+        await pool.query(
+          `UPDATE platform_settings SET setting_value = ? WHERE setting_key = ?`,
+          [value, key]
+        );
+      }
     }
 
     const [updated] = await pool.query(

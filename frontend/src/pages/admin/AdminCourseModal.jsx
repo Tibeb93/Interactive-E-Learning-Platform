@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { X, Save, Upload, Image as ImageIcon } from 'lucide-react';
 import { useToast } from '../../context/ToastContext';
+import { compressImageFile } from '../../utils/imageUpload';
 import api from '../../services/api';
 
 export default function AdminCourseModal({ course, categories, onClose, onSaved }) {
@@ -17,6 +18,7 @@ export default function AdminCourseModal({ course, categories, onClose, onSaved 
   });
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [previewError, setPreviewError] = useState(false);
 
   useEffect(() => {
     if (course) {
@@ -29,38 +31,28 @@ export default function AdminCourseModal({ course, categories, onClose, onSaved 
         thumbnail_url: course.thumbnail_url || '',
         description: course.description || ''
       });
+      setPreviewError(false);
     }
   }, [course, categories]);
 
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Please select an image smaller than 5MB.');
+    if (file.size > 8 * 1024 * 1024) {
+      toast.error('Please select an image smaller than 8MB.');
       return;
     }
 
     setUploading(true);
     try {
-      const dataUrl = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-
-      const res = await api.post('/admin/upload-thumbnail', {
-        fileName: file.name,
-        dataUrl
-      });
-
-      if (res.data.success) {
-        setForm((p) => ({ ...p, thumbnail_url: res.data.data.url }));
-        toast.success('Thumbnail uploaded! Click Save Course to apply.');
-      }
+      const dataUrl = await compressImageFile(file, { maxWidth: 960, quality: 0.82 });
+      setForm((p) => ({ ...p, thumbnail_url: dataUrl }));
+      setPreviewError(false);
+      toast.success('Thumbnail ready! Click Save Changes to persist it.');
     } catch (err) {
-      toast.error(err.response?.data?.error || 'Failed to upload thumbnail image');
+      toast.error(err.message || 'Failed to process thumbnail image');
     } finally {
       setUploading(false);
     }
@@ -106,15 +98,16 @@ export default function AdminCourseModal({ course, categories, onClose, onSaved 
           {/* Dynamic Thumbnail Preview & Upload/URL Controls */}
           <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center p-4 rounded-2xl bg-slate-50 border border-slate-200">
             <div className="sm:col-span-5">
-              {form.thumbnail_url ? (
+              {form.thumbnail_url && !previewError ? (
                 <img
                   src={form.thumbnail_url}
                   alt={form.title}
+                  onError={() => setPreviewError(true)}
                   className="h-28 w-full object-cover rounded-xl border border-slate-200 bg-white"
                 />
               ) : (
-                <div className="h-28 w-full rounded-xl border border-dashed border-slate-300 bg-white flex items-center justify-center text-xs text-slate-400">
-                  No Thumbnail
+                <div className="h-28 w-full rounded-xl border border-dashed border-slate-300 bg-white flex items-center justify-center text-center px-3 text-[11px] text-slate-400">
+                  {previewError ? 'Image failed to load — verify direct URL or upload file' : 'No Thumbnail'}
                 </div>
               )}
             </div>
@@ -124,13 +117,31 @@ export default function AdminCourseModal({ course, categories, onClose, onSaved 
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
                   Thumbnail Image URL
                 </label>
-                <input
-                  type="text"
-                  value={form.thumbnail_url}
-                  onChange={(e) => setForm((p) => ({ ...p, thumbnail_url: e.target.value }))}
-                  placeholder="https://... or upload an image file below"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-brand-600"
-                />
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    value={form.thumbnail_url}
+                    onChange={(e) => {
+                      setPreviewError(false);
+                      setForm((p) => ({ ...p, thumbnail_url: e.target.value }));
+                    }}
+                    placeholder="https://... or upload an image file below"
+                    className="flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-brand-600"
+                  />
+                  {form.thumbnail_url && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPreviewError(false);
+                        setForm((p) => ({ ...p, thumbnail_url: '' }));
+                      }}
+                      className="px-2.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-rose-50 text-xs text-slate-500 hover:text-rose-600"
+                      title="Clear thumbnail"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               <div className="flex items-center gap-2">

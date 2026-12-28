@@ -30,9 +30,17 @@ export default function Navbar() {
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [catMenuOpen, setCatMenuOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [scrolled, setScrolled] = useState(false);
 
   const userMenuRef = useRef(null);
   const catMenuRef = useRef(null);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 16);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -66,12 +74,17 @@ export default function Navbar() {
   };
 
   const isActive = (path) => location.pathname === path;
-  const isHomeDark = location.pathname === '/' && !isLightHero(settings);
+  const isHome = location.pathname === '/';
+  const isHomeDark = isHome && !isLightHero(settings);
+  const isHomeLight = isHome && isLightHero(settings);
   const homeHeaderStyle =
-    isHomeDark && !settings.hero_bg_image && !settings.hero_bg_color?.includes('gradient(')
-      ? { backgroundColor: settings.hero_bg_color?.trim() || '#080c1c' }
-      : isHomeDark
-      ? { ...getHeroStyle(settings), backgroundImage: undefined, backgroundColor: '#080c1c' }
+    isHomeDark && scrolled
+      ? {
+          backgroundColor:
+            !settings.hero_bg_image && !settings.hero_bg_color?.includes('gradient(')
+              ? settings.hero_bg_color?.trim() || '#080c1c'
+              : '#080c1c'
+        }
       : undefined;
 
   return (
@@ -79,7 +92,11 @@ export default function Navbar() {
       style={homeHeaderStyle}
       className={`sticky top-0 z-50 border-b transition-colors print:hidden ${
         isHomeDark
-          ? 'border-white/10 text-white'
+          ? scrolled
+            ? 'border-white/10 text-white backdrop-blur-md'
+            : 'bg-transparent border-white/10 text-white backdrop-blur-[2px]'
+          : isHomeLight && !scrolled
+          ? 'bg-transparent border-slate-900/10 text-slate-900 backdrop-blur-[2px]'
           : 'bg-white/95 backdrop-blur-md border-slate-200/80'
       }`}
     >

@@ -9,6 +9,7 @@ export default function CourseCatalogPage() {
   const { categories } = useSettings();
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [failedThumbs, setFailedThumbs] = useState({});
 
   const activeCategory = searchParams.get('category') || '';
   const activeLevel = searchParams.get('level') || '';
@@ -136,7 +137,20 @@ export default function CourseCatalogPage() {
               key={course.id}
               className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm hover:shadow-md transition-shadow flex flex-col"
             >
-              <img src={course.thumbnail_url} alt={course.title} className="h-44 w-full object-cover" />
+              {course.thumbnail_url && !failedThumbs[course.id] ? (
+                <img
+                  src={course.thumbnail_url}
+                  alt={course.title}
+                  onError={() => setFailedThumbs((p) => ({ ...p, [course.id]: true }))}
+                  className="h-44 w-full object-cover"
+                />
+              ) : (
+                <div className="h-44 w-full bg-[#0a0f24] flex items-center justify-center">
+                  <span className="font-mono text-sm font-bold text-slate-200">
+                    &lt;/&gt; {course.category_name?.split(' ')[0] || 'CodeLearn'}
+                  </span>
+                </div>
+              )}
               <div className="p-5 flex-1 flex flex-col">
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700 uppercase tracking-wider">

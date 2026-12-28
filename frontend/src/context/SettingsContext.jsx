@@ -15,6 +15,7 @@ const DEFAULT_SETTINGS = {
   hero_cta_secondary: 'Try live sandbox',
   hero_bg_color: '#080c1c',
   hero_bg_image: '',
+  hero_bg_opacity: 55,
   cta_banner_title: 'Ready to Master Modern Web Development?',
   cta_banner_subtitle:
     'Write code in the isolated browser editor, pass automated challenges, and earn verifiable credentials.',
@@ -46,7 +47,11 @@ export function SettingsProvider({ children }) {
       const res = await api.get('/settings/public');
       if (res.data.success) {
         const data = res.data.data;
-        setSettings((prev) => ({ ...prev, ...(data.settings || {}) }));
+        setSettings((prev) => {
+          const merged = { ...prev, ...(data.settings || {}) };
+          document.title = `${merged.site_name || 'CodeLearn'} — Interactive E-Learning Platform`;
+          return merged;
+        });
         setCategories(data.categories || []);
         if (data.stats) setStats(data.stats);
         setRecentReviews(data.recentReviews || []);

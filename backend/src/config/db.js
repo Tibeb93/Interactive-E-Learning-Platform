@@ -158,10 +158,29 @@ export async function ensureSchemaUpdates() {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
+  // Allow persisting optimized Hero background data URLs inside platform_settings
+  const [psCol] = await pool.query(
+    `SELECT DATA_TYPE FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'platform_settings' AND COLUMN_NAME = 'setting_value'`
+  );
+  if (psCol.length > 0 && psCol[0].DATA_TYPE?.toLowerCase() === 'text') {
+    await pool.query(`ALTER TABLE platform_settings MODIFY COLUMN setting_value MEDIUMTEXT NOT NULL`);
+  }
+
+  // Allow long external image URLs and compressed Data URLs in courses.thumbnail_url
+  const [thumbCol] = await pool.query(
+    `SELECT DATA_TYPE FROM information_schema.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'courses' AND COLUMN_NAME = 'thumbnail_url'`
+  );
+  if (thumbCol.length > 0 && thumbCol[0].DATA_TYPE?.toLowerCase() === 'varchar') {
+    await pool.query(`ALTER TABLE courses MODIFY COLUMN thumbnail_url MEDIUMTEXT NULL`);
+  }
+
   await pool.query(
     `INSERT IGNORE INTO platform_settings (setting_key, setting_value, setting_group, label, setting_type) VALUES
      ('hero_bg_color', '#080c1c', 'homepage', 'Hero Background Color or Gradient', 'text'),
-     ('hero_bg_image', '', 'homepage', 'Hero Background Image URL (optional)', 'url')`
+     ('hero_bg_image', '', 'homepage', 'Hero Background Image URL (optional)', 'url'),
+     ('hero_bg_opacity', '55', 'homepage', 'Hero Image Visibility / Opacity (%)', 'number')`
   );
 }
 

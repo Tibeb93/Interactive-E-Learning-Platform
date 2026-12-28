@@ -25,7 +25,14 @@ import DashboardShell from '../../components/layout/DashboardShell';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
 import { useToast } from '../../context/ToastContext';
-import { HERO_BG_PRESETS, DEFAULT_HERO_BG } from '../../utils/heroTheme';
+import {
+  HERO_BG_PRESETS,
+  DEFAULT_HERO_BG,
+  getHeroBaseStyle,
+  getHeroImageOpacity,
+  getHeroImageOpacityPercent
+} from '../../utils/heroTheme';
+import { compressImageFile } from '../../utils/imageUpload';
 import AdminUserModal from './AdminUserModal';
 import AdminCourseModal from './AdminCourseModal';
 import api from '../../services/api';
@@ -279,34 +286,25 @@ export default function AdminDashboard() {
     }
   };
 
-  const handleUploadHeroBgImage = (e) => {
+  const handleUploadHeroBgImage = async (e) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) {
-      toast.error('Background image must be 5MB or smaller.');
+    if (file.size > 8 * 1024 * 1024) {
+      toast.error('Background image must be 8MB or smaller.');
       return;
     }
 
     setUploadingHeroBg(true);
-    const reader = new FileReader();
-    reader.onload = async () => {
-      try {
-        const res = await api.post('/admin/upload-thumbnail', { dataUrl: reader.result });
-        if (res.data.success) {
-          setSettingDraft((prev) => ({ ...prev, hero_bg_image: res.data.data.url }));
-          toast.success('Hero background image uploaded! Click "Save & Apply Live" to publish.');
-        }
-      } catch (err) {
-        toast.error(err.response?.data?.error || 'Failed to upload background image');
-      } finally {
-        setUploadingHeroBg(false);
-      }
-    };
-    reader.onerror = () => {
+    try {
+      const optimizedDataUrl = await compressImageFile(file, { maxWidth: 1600, quality: 0.82 });
+      setSettingDraft((prev) => ({ ...prev, hero_bg_image: optimizedDataUrl }));
+      toast.success('Hero background image ready! Adjust transparency if needed, then click "Save & Apply Live".');
+    } catch (err) {
+      toast.error(err.message || 'Could not process background image');
+    } finally {
       setUploadingHeroBg(false);
-      toast.error('Could not read image file');
-    };
-    reader.readAsDataURL(file);
+    }
   };
 
   const handleCreateCategory = async (e) => {
@@ -1262,7 +1260,7 @@ export default function AdminDashboard() {
                                 </div>
                               </div>
                             ) : item.setting_key === 'hero_bg_image' ? (
-                              <div className="space-y-2">
+                              <div className="space-y-2.5">
                                 <label className="block text-xs font-semibold text-slate-700">
                                   {item.label}
                                 </label>
@@ -1276,12 +1274,12 @@ export default function AdminDashboard() {
                                         [item.setting_key]: e.target.value
                                       }))
                                     }
-                                    placeholder="https://... (leave blank to use background color)"
+                                    placeholder="https://... or upload image (leave blank to use background color)"
                                     className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs"
                                   />
                                   <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 cursor-pointer shrink-0">
                                     <Upload className="h-3.5 w-3.5" />
-                                    {uploadingHeroBg ? 'Uploading...' : 'Upload'}
+                                    {uploadingHeroBg ? 'Loading...' : 'Upload'}
                                     <input
                                       type="file"
                                       accept="image/png,image/jpeg,image/webp,image/gif"
@@ -1302,6 +1300,54 @@ export default function AdminDashboard() {
                                       <X className="h-3.5 w-3.5" />
                                     </button>
                                   )}
+                                </div>
+
+                                {settingDraft[item.setting_key]?.trim() && (
+                                  <div
+                                    style={getHeroBaseStyle(settingDraft)}
+                                    className="relative h-24 w-full rounded-xl overflow-hidden border border-slate-200 flex items-center justify-center"
+                                  >
+                                    <img
+                                      src={settingDraft[item.setting_key]}
+                                      alt="Hero background preview"
+                                      style={{ opacity: getHeroImageOpacity(settingDraft) }}
+                                      className="absolute inset-0 w-full h-full object-cover object-center"
+                                    />
+                                    <div className="absolute inset-0 bg-black/25" />
+                                    <span className="relative z-10 text-xs font-bold text-white drop-shadow">
+                                      Live Hero Background Preview ({getHeroImageOpacityPercent(settingDraft)}% visibility)
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                            ) : item.setting_key === 'hero_bg_opacity' ? (
+                              <div className="space-y-1.5">
+                                <div className="flex items-center justify-between">
+                                  <label className="block text-xs font-semibold text-slate-700">
+                                    {item.label}
+                                  </label>
+                                  <span className="text-xs font-bold text-brand-600">
+                                    {getHeroImageOpacityPercent(settingDraft)}%
+                                  </span>
+                                </div>
+                                <input
+                                  type="range"
+                                  min="0"
+                                  max="100"
+                                  step="5"
+                                  value={getHeroImageOpacityPercent(settingDraft)}
+                                  onChange={(e) =>
+                                    setSettingDraft((prev) => ({
+                                      ...prev,
+                                      [item.setting_key]: e.target.value
+                                    }))
+                                  }
+                                  className="w-full accent-brand-600 cursor-pointer"
+                                />
+                                <div className="flex justify-between text-[10px] text-slate-400">
+                                  <span>0% (More transparent)</span>
+                                  <span>55% (Balanced)</span>
+                                  <span>100% (Full image)</span>
                                 </div>
                               </div>
                             ) : (
