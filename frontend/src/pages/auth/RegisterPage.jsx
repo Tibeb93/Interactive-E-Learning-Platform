@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useSettings } from '../../context/SettingsContext';
-import { Lock, Mail, User, AlertCircle, ArrowRight, Eye, EyeOff, CheckCircle2, GraduationCap, RefreshCw } from 'lucide-react';
+import { Lock, Mail, User, AlertCircle, ArrowRight, Eye, EyeOff, CheckCircle2, RefreshCw } from 'lucide-react';
 import PasswordRequirements from '../../components/common/PasswordRequirements';
 import { validatePasswordStrength } from '../../utils/passwordValidator';
 import api from '../../services/api';
@@ -11,14 +11,11 @@ export default function RegisterPage() {
   const { register } = useAuth();
   const { settings } = useSettings();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
 
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [requestInstructor, setRequestInstructor] = useState(searchParams.get('role') === 'instructor');
-  const [expertise, setExpertise] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -43,10 +40,7 @@ export default function RegisterPage() {
 
     setSubmitting(true);
     try {
-      const res = await register(name, email, password, {
-        requestInstructor,
-        expertise
-      });
+      const res = await register(name, email, password);
       if (res.success) {
         if (res.requiresVerification) {
           setVerificationState({
@@ -279,41 +273,12 @@ export default function RegisterPage() {
               </div>
             </div>
 
-            <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-              <label className="flex items-start gap-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={requestInstructor}
-                  onChange={(e) => setRequestInstructor(e.target.checked)}
-                  className="mt-0.5 rounded border-slate-300 text-brand-600 focus:ring-brand-600"
-                />
-                <span className="text-xs text-slate-700">
-                  <span className="font-semibold inline-flex items-center gap-1">
-                    <GraduationCap className="h-3.5 w-3.5 text-brand-600" /> Request an instructor account
-                  </span>
-                  <span className="block text-[11px] text-slate-500">
-                    Your account starts immediately as a learner while an administrator reviews your teaching request.
-                  </span>
-                </span>
-              </label>
-
-              {requestInstructor && (
-                <input
-                  type="text"
-                  value={expertise}
-                  onChange={(e) => setExpertise(e.target.value)}
-                  placeholder="Primary topic you want to teach (e.g. React, CSS Grid, Python)"
-                  className="w-full px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white focus:outline-none focus:ring-2 focus:ring-brand-600"
-                />
-              )}
-            </div>
-
             <button
               type="submit"
               disabled={submitting}
               className="w-full mt-2 py-2.5 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl text-sm transition-colors flex items-center justify-center gap-2"
             >
-              {submitting ? 'Creating Account...' : requestInstructor ? 'Register & Submit Request' : 'Create Free Account'} <ArrowRight className="h-4 w-4" />
+              {submitting ? 'Creating Account...' : 'Create Free Account'} <ArrowRight className="h-4 w-4" />
             </button>
           </form>
 
