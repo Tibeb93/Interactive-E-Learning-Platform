@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   Play,
   ArrowRight,
@@ -63,6 +63,7 @@ function formatDurationHours(minutes) {
 export default function HomePage() {
   const { isAuthenticated, user } = useAuth();
   const { settings, stats, recentReviews } = useSettings();
+  const location = useLocation();
 
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -72,6 +73,16 @@ export default function HomePage() {
   useEffect(() => {
     setHeroBgFailed(false);
   }, [settings.hero_bg_image]);
+
+  useEffect(() => {
+    if (location.hash) {
+      const targetId = location.hash.slice(1);
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth' });
+      }
+    }
+  }, [location.hash]);
 
   // Hero floating sandbox state (CSS selected by default matching mockup)
   const [heroTab, setHeroTab] = useState('css');
@@ -130,13 +141,12 @@ export default function HomePage() {
   const isRegisterSecondaryCta = /account|register|sign\s*up/i.test(secondaryCtaText);
   const showSecondaryCta = Boolean(
     secondaryCtaText &&
-      (isRegisterSecondaryCta ? settings.enable_registration : settings.enable_hero_sandbox)
+    (isRegisterSecondaryCta ? settings.enable_registration : settings.enable_hero_sandbox)
   );
-  const secondaryCtaClass = `inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border transition-colors ${
-    lightHero
-      ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800'
-      : 'bg-white/5 hover:bg-white/10 border-white/15 text-white'
-  }`;
+  const secondaryCtaClass = `inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold border transition-colors ${lightHero
+    ? 'bg-white hover:bg-slate-50 border-slate-300 text-slate-800'
+    : 'bg-white/5 hover:bg-white/10 border-white/15 text-white'
+    }`;
 
   return (
     <div className="flex-1 bg-white">
@@ -320,15 +330,15 @@ export default function HomePage() {
       </section>
 
       {/* ================= 2. VALUE PILLARS (1 · 2 · 3) ================= */}
-      <section className="pt-16 sm:pt-20 pb-14 bg-white">
+      <section id="how-it-works" className="pt-16 sm:pt-20 pb-14 bg-white">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="mb-8">
             <h2 className="text-2xl sm:text-[28px] font-extrabold text-slate-900 tracking-tight">
               Everything you need to learn by doing
             </h2>
-            <p className="text-sm sm:text-base text-slate-500 mt-1.5">
+            {/* <p className="text-sm sm:text-base text-slate-500 mt-1.5">
               Built around practice, feedback and proof of completion.
-            </p>
+            </p> */}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
