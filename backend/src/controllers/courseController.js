@@ -42,17 +42,18 @@ export async function getCourses(req, res, next) {
 
     const [courses] = await pool.query(query, params);
 
-    // Get total count for pagination
+    // Get total published count across catalog (and filtered total)
     const [countRows] = await pool.query(`SELECT COUNT(*) as total FROM courses WHERE status = 'published'`);
-    const total = countRows[0].total;
+    const catalogTotal = countRows[0].total;
 
     return sendSuccess(res, {
       courses,
       pagination: {
-        total,
+        total: catalogTotal,
+        catalogTotal,
         page: Number(page),
         limit: Number(limit),
-        totalPages: Math.ceil(total / Number(limit))
+        totalPages: Math.ceil(catalogTotal / Number(limit))
       }
     }, 'Course catalog retrieved');
   } catch (error) {
