@@ -6,6 +6,7 @@ import pool from '../config/db.js';
 import { THUMBNAILS_DIR } from '../config/paths.js';
 import { sendSuccess, sendError } from '../utils/responseHandler.js';
 import { validatePasswordPolicy } from '../utils/passwordValidator.js';
+import { sendContactReplyEmail } from '../utils/emailService.js';
 
 const ALLOWED_IMAGE_MIME = {
   'image/png': 'png',
@@ -700,6 +701,108 @@ export async function updateContentReportStatus(req, res, next) {
     );
 
     return sendSuccess(res, { reportId: Number(req.params.id), status }, `Report marked as ${status}`);
+  } catch (error) {
+    next(error);
+  }
+}
+
+// GET /api/admin/contact-messages - List contact inquiries from /contact page
+export async function getContactMessages(req, res, next) {
+  try {
+    const [messages] = await pool.query(
+      `SELECT cm.id, cm.name, cm.email, cm.subject, cm.message, cm.status, cm.admin_reply,
+              cm.replied_at, cm.created_at, u.name AS replied_by_name
+       FROM contact_messages cm
+       LEFT JOIN users u ON cm.replied_by = u.id
+       ORDER BY FIELD(cm.status, 'open', 'replied'), cm.created_at DESC`
+    );
+    return sendSuccess(res, { messages }, 'Contact messages retrieved');
+  } catch (error) {
+    next(error);
+  }
+}
+
+// POST /api/admin/contact-messages/:id/reply - Email a reply back to the sender and save it
+export async function replyToContactMessage(req, res, next) {
+  try {
+    const messageId = Number(req.params.id);
+    const replyText = typeof req.body?.reply === 'string' ? req.body.reply.trim() : '';
+
+    if (!replyText || replyText.length < 2) {
+      return sendError(res, 'Please enter a reply message.', 400);
+    }
+
+    const [rows] = await pool.query(`SELECT * FROM contact_messages WHERE id = ?`, [messageId]);
+    if (rows.length === 0) {
+      return sendError(res, 'Contact message not found.', 404);
+    }
+
+    const msg = rows[0];
+    let mailResult = { sent: false };
+
+    try {
+      mailResult = await sendContactReplyEmail({
+        to: msg.email,
+        recipientName: msg.name,
+        originalSubject: msg.subject,
+        originalMessage: msg.message,
+        replyText,
+        adminName: req.user?.name || 'CodeLearn Admin'
+      });
+    } catch (mailErr) {
+      const reason = mailErr.message || 'Email delivery failed';
+      console.warn('[Admin Contact Reply] Email delivery error:', reason);
+      return sendError(
+        res,
+        `Could not send reply email to ${msg.email}: ${reason}`,
+        503
+      );
+    }
+
+    if (!mailResult?.sent) {
+      return sendError(
+        res,
+        'Email delivery is not configured on this server (set GMAIL_WEBHOOK_URL or valid SMTP settings in backend/.env).',
+        503
+      );
+    }
+
+    await pool.query(
+      `UPDATE contact_messages
+       SET status = 'replied', admin_reply = ?, replied_by = ?, replied_at = NOW()
+       WHERE id = ?`,
+      [replyText.slice(0, 4000), req.user.id, messageId]
+    );
+
+    const [updatedRows] = await pool.query(
+      `SELECT cm.id, cm.name, cm.email, cm.subject, cm.message, cm.status, cm.admin_reply,
+              cm.replied_at, cm.created_at, u.name AS replied_by_name
+       FROM contact_messages cm
+       LEFT JOIN users u ON cm.replied_by = u.id
+       WHERE cm.id = ?`,
+      [messageId]
+    );
+
+    return sendSuccess(
+      res,
+      {
+        message: updatedRows[0],
+        emailSent: true,
+        mode: mailResult.mode || 'email'
+      },
+      `Reply emailed to ${msg.email}!`
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+// DELETE /api/admin/contact-messages/:id - Delete a contact message
+export async function deleteContactMessage(req, res, next) {
+  try {
+    const messageId = Number(req.params.id);
+    await pool.query(`DELETE FROM contact_messages WHERE id = ?`, [messageId]);
+    return sendSuccess(res, { deletedId: messageId }, 'Contact message deleted');
   } catch (error) {
     next(error);
   }

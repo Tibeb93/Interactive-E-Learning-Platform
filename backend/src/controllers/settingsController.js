@@ -1,5 +1,8 @@
 import pool from '../config/db.js';
-import { sendSuccess } from '../utils/responseHandler.js';
+import { sendSuccess, sendError } from '../utils/responseHandler.js';
+import { sendContactNotificationEmail } from '../utils/emailService.js';
+
+const EMAIL_FORMAT_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 export async function getSettingValue(key, fallback = null) {
   const [rows] = await pool.query(
@@ -71,6 +74,54 @@ export async function getPublicBootstrap(req, res, next) {
         recentReviews
       },
       'Public configuration retrieved'
+    );
+  } catch (error) {
+    next(error);
+  }
+}
+
+// POST /api/settings/contact - Save and forward public Contact page submissions
+export async function submitContactMessage(req, res, next) {
+  try {
+    const cleanName = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const cleanEmail = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const cleanSubject = typeof req.body?.subject === 'string' ? req.body.subject.trim() : '';
+    const cleanMessage = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+
+    if (!cleanName || cleanName.length < 2) {
+      return sendError(res, 'Please enter your full name.', 400);
+    }
+    if (!cleanEmail || !EMAIL_FORMAT_REGEX.test(cleanEmail)) {
+      return sendError(res, 'Please enter a valid email address.', 400);
+    }
+    if (!cleanSubject || cleanSubject.length < 3) {
+      return sendError(res, 'Please enter a subject.', 400);
+    }
+    if (!cleanMessage || cleanMessage.length < 10) {
+      return sendError(res, 'Please write a message of at least 10 characters.', 400);
+    }
+
+    await pool.query(
+      `INSERT INTO contact_messages (name, email, subject, message) VALUES (?, ?, ?, ?)`,
+      [cleanName.slice(0, 120), cleanEmail.slice(0, 191), cleanSubject.slice(0, 191), cleanMessage.slice(0, 4000)]
+    );
+
+    try {
+      await sendContactNotificationEmail({
+        name: cleanName,
+        email: cleanEmail,
+        subject: cleanSubject,
+        message: cleanMessage
+      });
+    } catch (mailErr) {
+      console.warn('[Contact] Email forwarding skipped:', mailErr.message);
+    }
+
+    return sendSuccess(
+      res,
+      { submitted: true },
+      'Message received! Thank you for contacting us.',
+      201
     );
   } catch (error) {
     next(error);

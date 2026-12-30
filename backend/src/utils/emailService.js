@@ -167,58 +167,74 @@ async function attemptSend(cfg, port, secure, mailPayload) {
   await transporter.sendMail(mailPayload);
 }
 
-/**
- * Sends a verification email via SMTP when configured in .env.
- * Falls back cleanly in local development if SMTP ports are blocked/unreachable.
- */
-export async function sendVerificationEmail({ to, name, verifyUrl }) {
-  const cfg = getSmtpConfig();
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+async function deliverMail({ cfg, to, name, mailPayload }) {
   const gmailWebhookUrl = process.env.GMAIL_WEBHOOK_URL?.trim() || '';
   const gmailWebhookSecret = process.env.GMAIL_WEBHOOK_SECRET?.trim() || '';
   const brevoApiKey = process.env.BREVO_API_KEY?.trim() || '';
   const resendApiKey = process.env.RESEND_API_KEY?.trim() || '';
+
+  // 1. Prefer HTTPS Mail Transports (port 443 — never blocked on Railway/Render free plans)
+  if (gmailWebhookUrl) {
+    await sendViaGmailWebhook({
+      webhookUrl: gmailWebhookUrl,
+      secret: gmailWebhookSecret,
+      to,
+      mailPayload
+    });
+    return { sent: true, mode: 'gmail-webhook' };
+  }
+
+  if (brevoApiKey) {
+    await sendViaBrevoApi({ apiKey: brevoApiKey, from: cfg.from, to, name, mailPayload });
+    return { sent: true, mode: 'brevo-api' };
+  }
+
+  if (resendApiKey) {
+    await sendViaResendApi({ apiKey: resendApiKey, from: cfg.from, to, mailPayload });
+    return { sent: true, mode: 'resend-api' };
+  }
+
+  // 2. Fallback to direct SMTP if configured
+  if (!isSmtpConfigured()) {
+    return { sent: false, mode: 'dev' };
+  }
+
+  try {
+    await attemptSend(cfg, cfg.port, cfg.secure, mailPayload);
+    return { sent: true, mode: 'smtp' };
+  } catch (err) {
+    const isNetworkErr = ['ESOCKET', 'ETIMEDOUT', 'ECONNREFUSED', 'EHOSTUNREACH'].includes(err.code);
+    if (isNetworkErr && cfg.port !== 465) {
+      await attemptSend(cfg, 465, true, mailPayload);
+      return { sent: true, mode: 'smtp' };
+    }
+    throw err;
+  }
+}
+
+/**
+ * Sends a verification email via HTTPS webhook/API or SMTP when configured.
+ * Falls back cleanly in local development if mail delivery is unconfigured.
+ */
+export async function sendVerificationEmail({ to, name, verifyUrl }) {
+  const cfg = getSmtpConfig();
   const mailPayload = buildMailPayload(cfg, { to, name, verifyUrl });
 
   try {
-    // 1. Prefer HTTPS Mail Transports (port 443 — never blocked on Railway/Render free plans)
-    if (gmailWebhookUrl) {
-      await sendViaGmailWebhook({
-        webhookUrl: gmailWebhookUrl,
-        secret: gmailWebhookSecret,
-        to,
-        mailPayload
-      });
-      return { sent: true, mode: 'gmail-webhook' };
-    }
-
-    if (brevoApiKey) {
-      await sendViaBrevoApi({ apiKey: brevoApiKey, from: cfg.from, to, name, mailPayload });
-      return { sent: true, mode: 'brevo-api' };
-    }
-
-    if (resendApiKey) {
-      await sendViaResendApi({ apiKey: resendApiKey, from: cfg.from, to, mailPayload });
-      return { sent: true, mode: 'resend-api' };
-    }
-
-    // 2. Fallback to direct SMTP if configured
-    if (!isSmtpConfigured()) {
+    const result = await deliverMail({ cfg, to, name, mailPayload });
+    if (!result.sent) {
       console.log(`[Auth] Verification link for ${to}: ${verifyUrl}`);
-      return { sent: false, mode: 'dev' };
     }
-
-    try {
-      await attemptSend(cfg, cfg.port, cfg.secure, mailPayload);
-      return { sent: true, mode: 'smtp' };
-    } catch (err) {
-      // If default port 587 fails due to socket block, try SSL port 465 once
-      const isNetworkErr = ['ESOCKET', 'ETIMEDOUT', 'ECONNREFUSED', 'EHOSTUNREACH'].includes(err.code);
-      if (isNetworkErr && cfg.port !== 465) {
-        await attemptSend(cfg, 465, true, mailPayload);
-        return { sent: true, mode: 'smtp' };
-      }
-      throw err;
-    }
+    return result;
   } catch (err) {
     console.warn(`[Auth] Email delivery unavailable (${err.code || err.message}).`);
     console.log(`[Auth] Verification link for ${to}: ${verifyUrl}`);
@@ -233,4 +249,74 @@ export async function sendVerificationEmail({ to, name, verifyUrl }) {
 
     throw err;
   }
+}
+
+/**
+ * Forwards a Contact page submission to the configured platform inbox if mail transport is active.
+ */
+export async function sendContactNotificationEmail({ name, email, subject, message }) {
+  const cfg = getSmtpConfig();
+  const recipient = (
+    process.env.CONTACT_EMAIL ||
+    parseFromHeader(cfg.from, cfg.user).email ||
+    ''
+  ).trim();
+
+  if (!recipient || recipient.endsWith('.local') || recipient === 'your_email@gmail.com') {
+    return { sent: false, mode: 'skipped' };
+  }
+
+  const mailPayload = {
+    from: cfg.from,
+    to: recipient,
+    replyTo: email,
+    subject: `[CodeLearn Contact] ${subject}`,
+    text: `New contact message from ${name} (${email})\n\nSubject: ${subject}\n\n${message}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #0f172a;">
+        <h2 style="margin-bottom: 12px;">New Contact Message</h2>
+        <p style="font-size: 14px; color: #475569;"><strong>From:</strong> ${escapeHtml(name)} (${escapeHtml(email)})</p>
+        <p style="font-size: 14px; color: #475569;"><strong>Subject:</strong> ${escapeHtml(subject)}</p>
+        <div style="margin-top: 16px; padding: 16px; background: #f8fafc; border-radius: 10px; border: 1px solid #e2e8f0; white-space: pre-wrap; font-size: 14px;">${escapeHtml(message)}</div>
+      </div>
+    `
+  };
+
+  return deliverMail({ cfg, to: recipient, name: 'CodeLearn Support', mailPayload });
+}
+
+/**
+ * Sends an admin's email reply directly to a user who submitted a Contact message.
+ */
+export async function sendContactReplyEmail({
+  to,
+  recipientName,
+  originalSubject,
+  originalMessage,
+  replyText,
+  adminName
+}) {
+  const cfg = getSmtpConfig();
+  const safeSender = adminName || 'CodeLearn Support';
+
+  const mailPayload = {
+    from: cfg.from,
+    to,
+    subject: `Re: ${originalSubject}`,
+    text: `Hi ${recipientName || 'there'},\n\n${replyText}\n\n— ${safeSender}\n\nOriginal message:\n${originalMessage}`,
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; padding: 24px; color: #0f172a;">
+        <h2 style="margin-bottom: 12px; color: #4f46e5;">Response from CodeLearn Support</h2>
+        <p style="font-size: 14px; color: #334155;">Hi ${escapeHtml(recipientName || 'there')},</p>
+        <div style="margin: 16px 0; padding: 16px; background: #ffffff; border-radius: 10px; border: 1px solid #cbd5e1; white-space: pre-wrap; font-size: 14px; line-height: 1.6;">${escapeHtml(replyText)}</div>
+        <p style="font-size: 13px; color: #475569;">— ${escapeHtml(safeSender)}</p>
+        <div style="margin-top: 24px; padding-top: 14px; border-top: 1px solid #e2e8f0; font-size: 12px; color: #64748b;">
+          <p style="margin: 0 0 6px;"><strong>Your original question (${escapeHtml(originalSubject)}):</strong></p>
+          <p style="margin: 0; white-space: pre-wrap;">${escapeHtml(originalMessage)}</p>
+        </div>
+      </div>
+    `
+  };
+
+  return deliverMail({ cfg, to, name: recipientName || to, mailPayload });
 }

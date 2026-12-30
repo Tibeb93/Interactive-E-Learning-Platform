@@ -182,6 +182,32 @@ export async function ensureSchemaUpdates() {
      ('hero_bg_image', '', 'homepage', 'Hero Background Image URL (optional)', 'url'),
      ('hero_bg_opacity', '55', 'homepage', 'Hero Image Visibility / Opacity (%)', 'number')`
   );
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS contact_messages (
+      id INT AUTO_INCREMENT PRIMARY KEY,
+      name VARCHAR(120) NOT NULL,
+      email VARCHAR(191) NOT NULL,
+      subject VARCHAR(191) NOT NULL,
+      message TEXT NOT NULL,
+      status ENUM('open', 'replied') NOT NULL DEFAULT 'open',
+      admin_reply TEXT NULL,
+      replied_by INT NULL,
+      replied_at DATETIME NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+
+  const [cmStatusCol] = await pool.query(`SHOW COLUMNS FROM contact_messages LIKE 'status'`);
+  if (cmStatusCol.length === 0) {
+    await pool.query(
+      `ALTER TABLE contact_messages
+       ADD COLUMN status ENUM('open', 'replied') NOT NULL DEFAULT 'open' AFTER message,
+       ADD COLUMN admin_reply TEXT NULL AFTER status,
+       ADD COLUMN replied_by INT NULL AFTER admin_reply,
+       ADD COLUMN replied_at DATETIME NULL AFTER replied_by`
+    );
+  }
 }
 
 export async function testConnection(retries = process.env.NODE_ENV === 'production' ? 5 : 1) {

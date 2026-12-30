@@ -14,6 +14,7 @@ import ProfilePage from './pages/auth/ProfilePage';
 import LessonWorkspacePage from './pages/student/LessonWorkspacePage';
 import QuizTakingPage from './pages/student/QuizTakingPage';
 import CertificateVerifyPage from './pages/public/CertificateVerifyPage';
+import ContactPage from './pages/public/ContactPage';
 import StudentDashboard from './pages/student/StudentDashboard';
 import InstructorDashboard from './pages/instructor/InstructorDashboard';
 import AdminDashboard from './pages/admin/AdminDashboard';
@@ -43,6 +44,7 @@ export default function App() {
           <Route path="/lessons/:id" element={<LessonWorkspacePage />} />
           <Route path="/verify" element={<CertificateVerifyPage />} />
           <Route path="/verify/:code" element={<CertificateVerifyPage />} />
+          <Route path="/contact" element={<ContactPage />} />
           <Route path="/dashboard" element={
             <ProtectedRoute>
               <StudentDashboard />

@@ -11,6 +11,9 @@ import {
   reviewInstructorRequest,
   getContentReports,
   updateContentReportStatus,
+  getContactMessages,
+  replyToContactMessage,
+  deleteContactMessage,
   getAdminCertificates,
   getAdminCourses,
   updateAdminCourse,
@@ -49,6 +52,11 @@ router.patch('/instructor-requests/:id', reviewInstructorRequest);
 // Content Moderation Reports
 router.get('/reports', getContentReports);
 router.patch('/reports/:id', updateContentReportStatus);
+
+// Contact Inquiries & Email Replies
+router.get('/contact-messages', getContactMessages);
+router.post('/contact-messages/:id/reply', replyToContactMessage);
+router.delete('/contact-messages/:id', deleteContactMessage);
 
 // Course Governance & Thumbnail Uploads
 router.get('/courses', getAdminCourses);

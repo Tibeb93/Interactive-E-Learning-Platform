@@ -19,7 +19,9 @@ import {
   ExternalLink,
   RefreshCw,
   Upload,
-  X
+  X,
+  Mail,
+  Send
 } from 'lucide-react';
 import DashboardShell from '../../components/layout/DashboardShell';
 import { useAuth } from '../../context/AuthContext';
@@ -56,6 +58,11 @@ export default function AdminDashboard() {
   const [categories, setCategories] = useState([]);
   const [instructorRequests, setInstructorRequests] = useState([]);
   const [reports, setReports] = useState([]);
+  const [contactMessages, setContactMessages] = useState([]);
+  const [replyingMsgId, setReplyingMsgId] = useState(null);
+  const [replyDraft, setReplyDraft] = useState('');
+  const [replyError, setReplyError] = useState('');
+  const [sendingReply, setSendingReply] = useState(false);
   const [platformSettings, setPlatformSettings] = useState([]);
   const [settingDraft, setSettingDraft] = useState({});
 
@@ -91,7 +98,8 @@ export default function AdminDashboard() {
         api.get('/admin/categories'),
         api.get('/admin/settings'),
         api.get('/admin/instructor-requests'),
-        api.get('/admin/reports')
+        api.get('/admin/reports'),
+        api.get('/admin/contact-messages')
       ]);
 
       const [
@@ -102,7 +110,8 @@ export default function AdminDashboard() {
         catsRes,
         settingsRes,
         reqRes,
-        reportsRes
+        reportsRes,
+        messagesRes
       ] = results;
 
       if (statsRes.status === 'fulfilled' && statsRes.value.data.success) {
@@ -134,6 +143,9 @@ export default function AdminDashboard() {
       }
       if (reportsRes.status === 'fulfilled' && reportsRes.value.data.success) {
         setReports(reportsRes.value.data.data.reports || []);
+      }
+      if (messagesRes.status === 'fulfilled' && messagesRes.value.data.success) {
+        setContactMessages(messagesRes.value.data.data.messages || []);
       }
     } catch (err) {
       console.error('Failed to load admin data', err);
@@ -246,6 +258,51 @@ export default function AdminDashboard() {
     }
   };
 
+  const handleSendContactReply = async (messageId) => {
+    const cleanReply = replyDraft.trim();
+    if (!cleanReply) {
+      setReplyError('Please enter your reply before sending.');
+      return;
+    }
+    setReplyError('');
+    setSendingReply(true);
+    try {
+      const res = await api.post(`/admin/contact-messages/${messageId}/reply`, { reply: cleanReply });
+      if (res.data.success) {
+        const updatedMsg = res.data.data.message;
+        setContactMessages((prev) =>
+          prev.map((m) => (m.id === messageId ? updatedMsg : m))
+        );
+        setReplyingMsgId(null);
+        setReplyDraft('');
+        setReplyError('');
+        toast.success(res.data.message || 'Reply emailed to sender!');
+      }
+    } catch (err) {
+      const errMsg = err.response?.data?.error || 'Failed to send reply email.';
+      setReplyError(errMsg);
+      toast.error(errMsg);
+    } finally {
+      setSendingReply(false);
+    }
+  };
+
+  const handleDeleteContactMessage = async (messageId) => {
+    try {
+      const res = await api.delete(`/admin/contact-messages/${messageId}`);
+      if (res.data.success) {
+        setContactMessages((prev) => prev.filter((m) => m.id !== messageId));
+        if (replyingMsgId === messageId) {
+          setReplyingMsgId(null);
+          setReplyDraft('');
+        }
+        toast.info('Contact message deleted');
+      }
+    } catch {
+      toast.error('Failed to delete contact message');
+    }
+  };
+
   const handleCourseStatusChange = async (courseId, nextStatus) => {
     setUpdatingCourse(courseId);
     try {
@@ -350,6 +407,7 @@ export default function AdminDashboard() {
 
   const pendingRequests = instructorRequests.filter((r) => r.status === 'pending');
   const openReports = reports.filter((r) => r.status === 'open');
+  const openMessages = contactMessages.filter((m) => m.status === 'open');
 
   const studentCount =
     stats?.users?.find((u) => u.role_name === 'student')?.count ??
@@ -381,6 +439,12 @@ export default function AdminDashboard() {
       label: 'Reported content',
       icon: Flag,
       badge: openReports.length
+    },
+    {
+      id: 'messages',
+      label: 'Contact messages',
+      icon: Mail,
+      badge: openMessages.length
     },
     { id: 'settings', label: 'Site settings', icon: Sliders },
     { id: 'profile', label: 'Profile', icon: User, to: '/profile' }
@@ -1125,6 +1189,147 @@ export default function AdminDashboard() {
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SECTION 7B: CONTACT MESSAGES & EMAIL REPLIES */}
+          {activeSection === 'messages' && (
+            <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-2xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-extrabold text-slate-900">
+                    Contact Messages ({contactMessages.length})
+                  </h2>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Questions and comments sent from the public Contact page. Reply to email the sender directly.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={fetchAdminData}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" /> Refresh
+                </button>
+              </div>
+
+              {contactMessages.length === 0 ? (
+                <p className="text-xs text-slate-400 py-10 text-center">No contact messages received yet.</p>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {contactMessages.map((msg) => {
+                    const isReplying = replyingMsgId === msg.id;
+                    return (
+                      <div key={msg.id} className="py-5 space-y-3">
+                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                          <div className="space-y-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-sm font-bold text-slate-900">{msg.subject}</span>
+                              <span
+                                className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold uppercase ${
+                                  msg.status === 'open'
+                                    ? 'bg-amber-50 text-amber-700'
+                                    : 'bg-emerald-50 text-emerald-700'
+                                }`}
+                              >
+                                {msg.status === 'open' ? 'Needs Reply' : 'Replied'}
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-500">
+                              From <strong className="text-slate-800">{msg.name}</strong> ({msg.email}) ·{' '}
+                              {new Date(msg.created_at).toLocaleString()}
+                            </p>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReplyError('');
+                                if (isReplying) {
+                                  setReplyingMsgId(null);
+                                  setReplyDraft('');
+                                } else {
+                                  setReplyingMsgId(msg.id);
+                                  setReplyDraft(msg.admin_reply || '');
+                                }
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold transition-colors"
+                            >
+                              <Mail className="h-3.5 w-3.5" />
+                              {isReplying ? 'Close' : msg.status === 'replied' ? 'Send Another Reply' : 'Reply by Email'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteContactMessage(msg.id)}
+                              className="p-2 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-xl transition-colors"
+                              title="Delete message"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+
+                        <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">
+                          {msg.message}
+                        </div>
+
+                        {msg.admin_reply && !isReplying && (
+                          <div className="p-3.5 rounded-xl bg-emerald-50/60 border border-emerald-200 text-xs text-emerald-900 space-y-1">
+                            <p className="font-bold text-emerald-800">
+                              Admin Reply{msg.replied_by_name ? ` (${msg.replied_by_name})` : ''}{' '}
+                              {msg.replied_at ? `· ${new Date(msg.replied_at).toLocaleString()}` : ''}
+                            </p>
+                            <p className="whitespace-pre-wrap leading-relaxed">{msg.admin_reply}</p>
+                          </div>
+                        )}
+
+                        {isReplying && (
+                          <div className="p-4 rounded-2xl bg-brand-50/40 border border-brand-200 space-y-3">
+                            <label className="block text-xs font-bold text-slate-800">
+                              Email reply to {msg.name} ({msg.email})
+                            </label>
+                            {replyError && (
+                              <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                                {replyError}
+                              </div>
+                            )}
+                            <textarea
+                              rows={4}
+                              value={replyDraft}
+                              onChange={(e) => setReplyDraft(e.target.value)}
+                              placeholder={`Write your answer for "${msg.subject}"...`}
+                              className="w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-brand-500 resize-y"
+                            />
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setReplyingMsgId(null);
+                                  setReplyDraft('');
+                                  setReplyError('');
+                                }}
+                                className="px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                disabled={sendingReply}
+                                onClick={() => handleSendContactReply(msg.id)}
+                                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-brand-600 hover:bg-brand-700 disabled:opacity-60 text-white text-xs font-semibold"
+                              >
+                                <Send className="h-3.5 w-3.5" />
+                                {sendingReply ? 'Sending Email...' : 'Send Email Reply'}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

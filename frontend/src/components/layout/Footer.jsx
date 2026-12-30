@@ -41,6 +41,9 @@ export default function Footer() {
                               Log in
                             </Link>
           )}
+                            <Link to="/contact" className="text-brand-600 hover:text-brand-700 transition-colors">
+                              Contact
+                            </Link>
                             {settings.github_url && (
                               <a
                                 href={settings.github_url}
